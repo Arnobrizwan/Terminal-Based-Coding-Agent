@@ -89,6 +89,26 @@ agent --yolo "add logging to all functions"
 agent --workspace /path/to/project "your task"
 ```
 
+### Example CLI Transcript
+
+```text
+$ agent "add logging to login.py"
+Analyzing request...
+Parsed Intent: modify login.py
+Proposed Changes:
+  • login.py (+3 / -0)
+Apply these changes? [y/n/e/q]: y
+✓ Changes applied: 1 file
+
+$ agent status
+Repository Status:
+  • login.py (modified)
+```
+
+The demo script (`examples/demo.py`) mirrors these flows using the mock sandbox
+and LLM clients. Because those mocks skip real network calls, execution output
+and timing are approximate and intended solely for onboarding walkthroughs.
+
 ### Session Management
 
 ```bash
@@ -174,6 +194,19 @@ codeagent/
 ```bash
 pytest tests/
 ```
+
+### Security & Dependency Hygiene
+
+Run security linting with Bandit to catch risky patterns:
+
+```bash
+bandit -r codeagent
+```
+
+Keep dependencies fresh by running `pip install -e .[dev]` and checking the
+`pyproject.toml` changelog entries before submitting pull requests.
+Document any new secret-detection regexes in `~/.codeagent/secrets.json` so the
+guardrail suite can alert collaborators consistently.
 
 ## 📝 How It Works
 

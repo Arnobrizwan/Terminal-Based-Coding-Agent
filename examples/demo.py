@@ -3,6 +3,15 @@ Demo script showing CodeAgent capabilities.
 
 This script demonstrates the main features of CodeAgent programmatically.
 For normal usage, use the CLI: `agent "your prompt"`
+
+Notes
+-----
+- Requirement mapping: each demo function highlights a high-level capability so
+  maintainers can trace behaviour back to the documented product requirements.
+- The demo uses the mock sandbox/LLM backends to avoid network calls. Execution
+  timing, validation, and resource reporting therefore differ from the real E2B
+  microVM and Puter integrations; treat this as an illustrative walkthrough, not
+  an exhaustive integration test.
 """
 
 import os
@@ -13,7 +22,7 @@ from codeagent.models import AgentConfig, ModelConfig, ModelProvider
 
 
 def demo_basic_modification():
-    """Demo: Basic code modification."""
+    """Demo: Basic code modification (Requirements: RQ-MOD-001, RQ-GIT-002)."""
     print("\n" + "=" * 60)
     print("DEMO 1: Basic Code Modification")
     print("=" * 60)
@@ -47,7 +56,7 @@ def subtract(a, b):
 
 
 def demo_create_new_file():
-    """Demo: Creating new file."""
+    """Demo: Creating new file (Requirements: RQ-CREATE-003)."""
     print("\n" + "=" * 60)
     print("DEMO 2: Create New File")
     print("=" * 60)
@@ -68,7 +77,10 @@ def demo_create_new_file():
 
 
 def demo_undo_rollback():
-    """Demo: Undo and rollback."""
+    """Demo: Undo and rollback (Requirements: RQ-GIT-004).
+
+    Shows history inspection and multi-step rollback using the mock git repo.
+    """
     print("\n" + "=" * 60)
     print("DEMO 3: Undo and Rollback")
     print("=" * 60)
@@ -104,7 +116,7 @@ def demo_undo_rollback():
 
 
 def demo_trusted_files():
-    """Demo: Trusted files system."""
+    """Demo: Trusted files system (Requirements: RQ-TRUST-005)."""
     print("\n" + "=" * 60)
     print("DEMO 4: Trusted Files System")
     print("=" * 60)
@@ -131,7 +143,7 @@ def demo_trusted_files():
 
 
 def demo_statistics():
-    """Demo: View statistics."""
+    """Demo: View statistics (Requirements: RQ-STATE-006)."""
     print("\n" + "=" * 60)
     print("DEMO 5: Statistics")
     print("=" * 60)
@@ -150,7 +162,7 @@ def main():
     print("CodeAgent Demo Script")
     print("=" * 60)
     print("\nThis script demonstrates CodeAgent's core features.")
-    print("Note: Using mock sandbox (no actual LLM calls)")
+    print("Note: Using mock sandbox/LLM (no network access, limited accuracy)")
 
     try:
         demo_basic_modification()
