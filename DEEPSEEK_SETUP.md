@@ -5,15 +5,18 @@ DeepSeek is now supported as a cost-effective LLM provider for CodeAgent!
 ## Why DeepSeek?
 
 - **Cost-Effective**: Significantly cheaper than OpenAI/Anthropic
-- **High Performance**: Competitive quality for coding tasks
 - **OpenAI-Compatible API**: Easy integration
 - **Specialized Models**: `deepseek-chat` for general tasks, `deepseek-coder` for coding
 
 ## Setup Instructions
 
-### 1. Get Your API Key
+### 1. DeepSeek API Setup Guide
 
-Your API key: `sk-6a54dce7968c48f9afadb7e7ca8e1bc2`
+Your DeepSeek API key: `sk-6a54dce7968c48f9afadb7e7ca8e1bc2`
+
+**⚠️ IMPORTANT: Your DeepSeek account needs credits added before use!**
+
+Current Status: **Insufficient Balance** - Please add credits at https://platform.deepseek.com/
 
 ### 2. Set Environment Variable
 
