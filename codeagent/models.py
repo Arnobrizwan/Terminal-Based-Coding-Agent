@@ -82,6 +82,12 @@ class ModelProvider(str, Enum):
     ANTHROPIC = "anthropic"
     DEEPSEEK = "deepseek"
     GROK = "grok"
+    PUTER_OPENAI = "puter-openai"
+    PUTER_CLAUDE = "puter-claude"
+    PUTER_LLAMA = "puter-llama"
+    PUTER_OPENROUTER = "puter-openrouter"
+    PUTER_LIQUID = "puter-liquid"
+    PUTER_KIMI = "puter-kimi"
 
 
 class ModelConfig(BaseModel):

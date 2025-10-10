@@ -616,13 +616,17 @@ Generate ONLY the unified diff, no explanations before or after."""
         return "\n".join(parts)
 
 
-class GrokClient(LLMClient):
-    """Grok LLM client implementation using free Puter.js API."""
+class PuterClient(LLMClient):
+    """Universal Puter.js client for FREE access to multiple LLM providers.
+    
+    Supports: OpenAI, Claude, Grok, Llama, OpenRouter, Liquid AI, Kimi K2
+    All completely FREE via Puter.js - no API keys needed!
+    """
 
     PUTER_API_URL = "https://api.puter.com/drivers/call"
 
     def __init__(self, config: ModelConfig):
-        """Initialize Grok client (no API key needed - uses Puter.js)."""
+        """Initialize Puter client (no API key needed!)."""
         super().__init__(config)
         # No API key needed for Puter.js!
 
@@ -819,6 +823,10 @@ Generate ONLY the unified diff, no explanations before or after."""
         return "\n".join(parts)
 
 
+# Alias for backward compatibility
+GrokClient = PuterClient
+
+
 def create_llm_client(config: ModelConfig) -> LLMClient:
     """
     Factory function to create appropriate LLM client.
@@ -838,7 +846,15 @@ def create_llm_client(config: ModelConfig) -> LLMClient:
         return AnthropicClient(config)
     elif config.provider == ModelProvider.DEEPSEEK:
         return DeepSeekClient(config)
-    elif config.provider == ModelProvider.GROK:
-        return GrokClient(config)
+    elif config.provider in [
+        ModelProvider.GROK,
+        ModelProvider.PUTER_OPENAI,
+        ModelProvider.PUTER_CLAUDE,
+        ModelProvider.PUTER_LLAMA,
+        ModelProvider.PUTER_OPENROUTER,
+        ModelProvider.PUTER_LIQUID,
+        ModelProvider.PUTER_KIMI,
+    ]:
+        return PuterClient(config)
     else:
         raise ValueError(f"Unsupported provider: {config.provider}")
