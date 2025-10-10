@@ -24,6 +24,8 @@ console = Console()
     "-m",
     type=click.Choice(
         [
+            # FREE Puter (login with your account - no API key!)
+            "puter",
             # Paid providers
             "gpt-4-turbo-preview",
             "gpt-4",
@@ -33,21 +35,10 @@ console = Console()
             "claude-3-haiku-20240307",
             "deepseek-chat",
             "deepseek-coder",
-            # FREE Puter.js providers (no API key needed!)
-            "free-gpt-4",
-            "free-gpt-3.5",
-            "free-claude-3-opus",
-            "free-claude-3-sonnet",
-            "free-llama-3-70b",
-            "free-llama-3-8b",
-            "grok-4",
-            "grok-3",
-            "free-liquid-ai",
-            "free-kimi-k2",
         ],
         case_sensitive=False,
     ),
-    help="LLM model to use (free- prefix = no API key needed!)",
+    help="LLM model to use",
 )
 @click.option(
     "--yolo",
@@ -461,66 +452,25 @@ def _get_config_from_options(model: str, workspace: str) -> AgentConfig:
     """
     # Determine provider from model name
     if model:
+        # FREE Puter (login with account)
+        if model == "puter":
+            provider = ModelProvider.PUTER
+            model = "gpt-4.1-nano"  # Default Puter model
         # Paid providers
-        if model.startswith("gpt") and not model.startswith("free-"):
+        elif model.startswith("gpt"):
             provider = ModelProvider.OPENAI
-        elif model.startswith("claude") and not model.startswith("free-"):
+        elif model.startswith("claude"):
             provider = ModelProvider.ANTHROPIC
         elif model.startswith("deepseek"):
             provider = ModelProvider.DEEPSEEK
-        # FREE Puter.js providers
-        elif model.startswith("free-gpt"):
-            provider = ModelProvider.PUTER_OPENAI
-            # Map to Puter.js model names
-            if model == "free-gpt-4":
-                model = "openai/gpt-4-turbo"
-            elif model == "free-gpt-3.5":
-                model = "openai/gpt-3.5-turbo"
-        elif model.startswith("free-claude"):
-            provider = ModelProvider.PUTER_CLAUDE
-            if model == "free-claude-3-opus":
-                model = "anthropic/claude-3-opus"
-            elif model == "free-claude-3-sonnet":
-                model = "anthropic/claude-3-sonnet"
-        elif model.startswith("free-llama"):
-            provider = ModelProvider.PUTER_LLAMA
-            if model == "free-llama-3-70b":
-                model = "meta-llama/llama-3-70b-instruct"
-            elif model == "free-llama-3-8b":
-                model = "meta-llama/llama-3-8b-instruct"
-        elif model.startswith("grok"):
-            provider = ModelProvider.GROK
-            if model == "grok-4":
-                model = "x-ai/grok-4"
-            elif model == "grok-3":
-                model = "x-ai/grok-3"
-        elif model == "free-liquid-ai":
-            provider = ModelProvider.PUTER_LIQUID
-            model = "liquid/lfm-40b"
-        elif model == "free-kimi-k2":
-            provider = ModelProvider.PUTER_KIMI
-            model = "moonshot/kimi-k2"
         else:
             raise ValueError(f"Unknown model: {model}")
 
         model_config = ModelConfig(provider=provider, model_name=model)
     else:
-        # Use default (will be determined by available API keys)
-        # Grok is free, so prioritize it if no API keys are set
-        if os.getenv("DEEPSEEK_API_KEY"):
-            provider = ModelProvider.DEEPSEEK
-            model = "deepseek-chat"
-        elif os.getenv("OPENAI_API_KEY"):
-            provider = ModelProvider.OPENAI
-            model = "gpt-4-turbo-preview"
-        elif os.getenv("ANTHROPIC_API_KEY"):
-            provider = ModelProvider.ANTHROPIC
-            model = "claude-3-sonnet-20240229"
-        else:
-            # Fall back to free Grok via Puter.js
-            provider = ModelProvider.GROK
-            model = "x-ai/grok-4"
-
+        # Use default: Puter (FREE with login)
+        provider = ModelProvider.PUTER
+        model = "gpt-4.1-nano"
         model_config = ModelConfig(provider=provider, model_name=model)
 
     return AgentConfig(model=model_config, workspace_path=workspace)

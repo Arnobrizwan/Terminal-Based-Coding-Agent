@@ -85,20 +85,9 @@ class CodeAgent:
 
     def _get_default_config(self) -> AgentConfig:
         """Get default agent configuration."""
-        # Determine which provider to use based on available API keys
-        if os.getenv("DEEPSEEK_API_KEY"):
-            provider = ModelProvider.DEEPSEEK
-            model_name = "deepseek-chat"
-        elif os.getenv("OPENAI_API_KEY"):
-            provider = ModelProvider.OPENAI
-            model_name = "gpt-4-turbo-preview"
-        elif os.getenv("ANTHROPIC_API_KEY"):
-            provider = ModelProvider.ANTHROPIC
-            model_name = "claude-3-sonnet-20240229"
-        else:
-            # Fall back to free Grok via Puter.js (no API key needed!)
-            provider = ModelProvider.GROK
-            model_name = "x-ai/grok-4"
+        # Default to Puter (FREE with login - no API key needed!)
+        provider = ModelProvider.PUTER
+        model_name = "gpt-4.1-nano"
 
         model_config = ModelConfig(provider=provider, model_name=model_name)
 

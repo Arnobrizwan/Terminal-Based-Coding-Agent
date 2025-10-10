@@ -1,4 +1,4 @@
-"""LLM client abstraction supporting FREE Puter.js API with temp user creation."""
+"""LLM client abstraction supporting FREE Puter API via putergenai."""
 
 import json
 import os
@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from anthropic import Anthropic
 from openai import OpenAI
 from pydantic import BaseModel
+from putergenai import PuterClient as PuterGenAIClient
 
 from codeagent.models import Intent, ModelConfig, ModelProvider
 
@@ -670,109 +671,66 @@ Generate ONLY the unified diff, no explanations before or after."""
 
 
 class PuterClient(LLMClient):
-    """Puter's FREE AI API client with automatic temp user creation - NO API KEY NEEDED!"""
+    """Puter's FREE AI API client using putergenai - Login with your Puter account!"""
 
-    PUTER_AUTH_FILE = os.path.expanduser("~/.puter_auth.json")
+    PUTER_CREDS_FILE = os.path.expanduser("~/.puter_credentials")
 
     def __init__(self, config: ModelConfig):
-        """Initialize Puter client with automatic temp user creation."""
+        """Initialize Puter client using putergenai."""
         super().__init__(config)
-        self.app_token = self._get_or_create_app_token()
+        self.client = PuterGenAIClient()
+        self._ensure_authenticated()
 
-    def _get_or_create_app_token(self) -> str:
-        """Get existing app token or create new temp user and get token."""
-        # Try to read existing token
-        existing_token = self._read_app_token()
-        if existing_token:
-            return existing_token
+    def _ensure_authenticated(self):
+        """Ensure client is authenticated with Puter."""
+        # Check if already has token
+        if self.client.token:
+            return
 
-        # Create new temp user and get tokens
-        auth_token = self._signup_temp_user()
-        app_token = self._get_user_app_token(auth_token)
+        # Try to load saved credentials
+        username, password = self._load_credentials()
+        
+        if username and password:
+            try:
+                self.client.login(username, password)
+                return
+            except Exception as e:
+                print(f"⚠️  Saved credentials failed: {e}")
 
-        # Save for future use
-        self._save_app_token(app_token)
-        return app_token
-
-    def _signup_temp_user(self) -> str:
-        """Create a temporary user account and return auth token."""
-        url = "https://puter.com/signup"
-        headers = {
-            "Content-Type": "application/json",
-            "host": "api.puter.com",
-            "connection": "keep-alive",
-            "sec-ch-ua-platform": "macOS",
-            "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
-            "sec-ch-ua": '"Google Chrome";v="135", "Not-A.Brand";v="8", "Chromium";v="135"',
-            "sec-ch-ua-mobile": "?0",
-            "accept": "*/*",
-            "origin": "https://puter.com",
-            "sec-fetch-site": "same-site",
-            "sec-fetch-mode": "cors",
-            "sec-fetch-dest": "empty",
-            "referer": "https://puter.com/",
-            "accept-encoding": "gzip",
-            "accept-language": "en-US,en;q=0.9"
-        }
-        body = {"is_temp": True}
-
+        # Need to login
+        print("\n🔐 Puter Login Required")
+        print("Please login with your Puter account (Arnob0000 / arnobrizwan23@gmail.com)")
+        
+        username = input("Username: ").strip()
+        password = input("Password: ").strip()
+        
         try:
-            response = requests.post(url, headers=headers, json=body, timeout=30)
-            response.raise_for_status()
-            auth_token = response.json().get("token")
-            if not auth_token:
-                raise ValueError("No auth token in signup response")
-            return auth_token
+            self.client.login(username, password)
+            # Save credentials for future use
+            self._save_credentials(username, password)
+            print("✅ Logged in successfully!\n")
         except Exception as e:
-            raise ValueError(f"Failed to create temp user: {e}")
+            raise ValueError(f"Failed to login to Puter: {e}")
 
-    def _get_user_app_token(self, auth_token: str) -> str:
-        """Get user app token using auth token."""
-        url = "https://api.puter.com/auth/get-user-app-token"
-        headers = {
-            "host": "api.puter.com",
-            "connection": "keep-alive",
-            "authorization": f"Bearer {auth_token}",
-            "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
-            "accept": "*/*",
-            "origin": "https://puter.com",
-            "sec-fetch-site": "same-site",
-            "sec-fetch-mode": "cors",
-            "sec-fetch-dest": "empty",
-            "referer": "https://puter.com/",
-            "accept-encoding": "gzip",
-            "accept-language": "en-US,en;q=0.9",
-            "content-type": "application/json"
-        }
-        body = {"origin": "http://localhost:5500"}
-
+    def _load_credentials(self) -> tuple[Optional[str], Optional[str]]:
+        """Load saved Puter credentials."""
         try:
-            response = requests.post(url, headers=headers, json=body, timeout=30)
-            response.raise_for_status()
-            app_token = response.json().get("token")
-            if not app_token:
-                raise ValueError("No app token in response")
-            return app_token
-        except Exception as e:
-            raise ValueError(f"Failed to get app token: {e}")
-
-    def _read_app_token(self) -> Optional[str]:
-        """Read saved app token from file."""
-        try:
-            if os.path.exists(self.PUTER_AUTH_FILE):
-                with open(self.PUTER_AUTH_FILE, 'r') as f:
+            if os.path.exists(self.PUTER_CREDS_FILE):
+                with open(self.PUTER_CREDS_FILE, 'r') as f:
                     data = json.load(f)
-                    return data.get("app_token")
+                    return data.get("username"), data.get("password")
         except Exception:
             pass
-        return None
+        return None, None
 
-    def _save_app_token(self, app_token: str):
-        """Save app token to file."""
+    def _save_credentials(self, username: str, password: str):
+        """Save Puter credentials for future use."""
         try:
-            data = {"app_token": app_token}
-            with open(self.PUTER_AUTH_FILE, 'w') as f:
+            data = {"username": username, "password": password}
+            with open(self.PUTER_CREDS_FILE, 'w') as f:
                 json.dump(data, f, indent=2)
+            # Set restrictive permissions
+            os.chmod(self.PUTER_CREDS_FILE, 0o600)
         except Exception:
             pass  # Non-critical failure
 
@@ -870,75 +828,31 @@ Analyze this error and provide a fix in JSON format."""
         temperature: float = 0.2,
         max_tokens: int = 4096
     ) -> str:
-        """Call Puter.js API with authenticated request."""
-        # Get the driver name from provider
-        driver_map = {
-            "puter-openai": "openai",
-            "puter-claude": "anthropic-claude",
-            "puter-llama": "meta-llama",
-            "puter-grok": "openrouter",
-            "puter-openrouter": "openrouter",
-            "puter-liquid": "liquid-ai",
-            "puter-kimi": "kimi-k2"
-        }
-
-        driver = driver_map.get(self.config.provider.value, "openrouter")
-
-        # Convert messages to Puter format
+        """Call Puter API using putergenai client."""
+        # Convert messages to prompt
         if len(messages) == 1:
             prompt = messages[0]["content"]
         else:
             # Combine system and user messages
             prompt = "\n\n".join([msg["content"] for msg in messages])
 
-        payload = {
-            "interface": "puter-chat-completion",
-            "driver": driver,
-            "method": "complete",
-            "args": {
-                "messages": [{"role": "user", "content": prompt}],
-                "model": self.config.model_name,
-                "temperature": temperature,
-                "max_tokens": max_tokens
-            }
-        }
-
-        headers = {
-            "host": "api.puter.com",
-            "connection": "keep-alive",
-            "authorization": f"Bearer {self.app_token}",
-            "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
-            "content-type": "application/json;charset=UTF-8",
-            "accept": "text/event-stream",
-            "origin": "http://localhost:5500",
-            "sec-fetch-site": "cross-site",
-            "sec-fetch-mode": "cors",
-            "sec-fetch-dest": "empty",
-            "referer": "http://localhost:5500/",
-            "accept-encoding": "gzip",
-            "accept-language": "en-US,en;q=0.9"
-        }
-
         try:
-            response = requests.post(
-                "https://api.puter.com/drivers/call",
-                json=payload,
-                headers=headers,
-                timeout=self.config.timeout
-            )
-            response.raise_for_status()
-
-            result = response.json()
-
-            # Extract message content from Puter response
-            if "message" in result and "content" in result["message"]:
-                return result["message"]["content"]
-            elif "choices" in result and len(result["choices"]) > 0:
-                return result["choices"][0]["message"]["content"]
-            else:
-                raise ValueError(f"Unexpected Puter API response format: {result}")
-
-        except requests.exceptions.RequestException as e:
+            # Call Puter AI chat
+            response = self.client.ai_chat(prompt)
+            
+            # Extract content from response
+            if isinstance(response, dict):
+                if "response" in response and "result" in response["response"]:
+                    result = response["response"]["result"]
+                    if "message" in result and "content" in result["message"]:
+                        return result["message"]["content"]
+                elif "content" in response:
+                    return response["content"]
+            
+            # Fallback: convert to string
+            return str(response)
+            
+        except Exception as e:
             raise ValueError(f"Puter API request failed: {e}")
 
     def _get_intent_system_prompt(self) -> str:
@@ -998,10 +912,6 @@ Generate ONLY the unified diff, no explanations before or after."""
         return "\n".join(parts)
 
 
-# Alias for backward compatibility
-GrokClient = PuterClient
-
-
 def create_llm_client(config: ModelConfig) -> LLMClient:
     """
     Factory function to create appropriate LLM client.
@@ -1015,21 +925,13 @@ def create_llm_client(config: ModelConfig) -> LLMClient:
     Raises:
         ValueError: If provider is not supported
     """
-    if config.provider == ModelProvider.OPENAI:
+    if config.provider == ModelProvider.PUTER:
+        return PuterClient(config)
+    elif config.provider == ModelProvider.OPENAI:
         return OpenAIClient(config)
     elif config.provider == ModelProvider.ANTHROPIC:
         return AnthropicClient(config)
     elif config.provider == ModelProvider.DEEPSEEK:
         return DeepSeekClient(config)
-    elif config.provider in [
-        ModelProvider.GROK,
-        ModelProvider.PUTER_OPENAI,
-        ModelProvider.PUTER_CLAUDE,
-        ModelProvider.PUTER_LLAMA,
-        ModelProvider.PUTER_OPENROUTER,
-        ModelProvider.PUTER_LIQUID,
-        ModelProvider.PUTER_KIMI,
-    ]:
-        return PuterClient(config)
     else:
         raise ValueError(f"Unsupported provider: {config.provider}")

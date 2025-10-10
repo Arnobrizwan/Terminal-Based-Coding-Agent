@@ -78,6 +78,7 @@ class Conversation:
 class ModelProvider(str, Enum):
     """Supported LLM providers."""
 
+    PUTER = "puter"
     OPENAI = "openai"
     ANTHROPIC = "anthropic"
     DEEPSEEK = "deepseek"
