@@ -1,18 +1,18 @@
 # CodeAgent 🤖
 
-A terminal-based coding agent that writes, executes, and debugs code using AI. Built with Python, powered by LLMs, secured with Firecracker microVMs.
+**FREE AI-powered terminal coding assistant** - No API keys needed!
 
-## Features
+## 🎉 Features
 
-- 🧠 **Natural Language Interface** - Describe what you want in plain English
-- 🔄 **Git-First Architecture** - Every change is versioned and reversible
-- 🔒 **Sandboxed Execution** - Code runs in isolated E2B Firecracker microVMs
-- 🎨 **Beautiful Terminal UI** - Syntax highlighting, progress bars, and rich formatting
-- 🛡️ **Security Guardrails** - Input validation, output scanning, and resource limits
-- 📝 **Unified Diff Format** - Clear, semantic code changes (3X less lazy than line-by-line)
-- 💾 **Persistent State** - SQLite-backed conversation history and session resumption
+- **🆓 100% FREE** - Uses Puter.ai (login once, forever free!)
+- **🧠 Natural Language** - Describe what you want in plain English
+- **🔒 Sandboxed Execution** - Safe code execution using E2B Firecracker microVMs
+- **🔄 Git Integration** - Automatic commits, rollback, and history tracking
+- **🛡️ Security Guardrails** - Input validation, output sanitization, human-in-the-loop
+- **💾 Session Persistence** - Resume conversations and undo changes
+- **🎨 Beautiful UI** - Syntax highlighting, progress bars, rich formatting
 
-## Quick Start
+## 🚀 Quick Start
 
 ### Installation
 
@@ -20,56 +20,71 @@ A terminal-based coding agent that writes, executes, and debugs code using AI. B
 pip install -e .
 ```
 
-### Setup API Keys
+### Setup
 
 ```bash
-# 🎉 FREE OPTIONS: No API keys needed!
-# Access GPT-4, Claude 3, Llama 3, Grok, and more - completely FREE!
+# E2B Sandbox API Key (for safe code execution)
+export E2B_API_KEY="e2b_b266767831175c7d7dcf030c5e0cc21aa9fe0276"
 
-agent --model free-gpt-4 "your task"           # FREE GPT-4!
-agent --model free-claude-3-opus "your task"   # FREE Claude!
-agent --model free-llama-3-70b "your task"     # FREE Llama!
-agent --model grok-4 "your task"               # FREE Grok!
-
-# Or use paid providers (optional):
-
-# DeepSeek (cost-effective)
-export DEEPSEEK_API_KEY="sk-..."
-
-# OpenAI (paid)
-export OPENAI_API_KEY="sk-..."
-
-# Anthropic (paid)
-export ANTHROPIC_API_KEY="sk-ant-..."
-
-# E2B for sandboxed execution (optional)
-export E2B_API_KEY="..."
+# Add to your shell profile for persistence:
+echo 'export E2B_API_KEY="e2b_b266767831175c7d7dcf030c5e0cc21aa9fe0276"' >> ~/.zshrc
+source ~/.zshrc
 ```
 
-### Basic Usage
+### First Use
+
+```bash
+agent "create a hello world function"
+
+# On first run, you'll be prompted to login to Puter:
+# 🔐 Puter Login Required
+# Username: [your Puter username]
+# Password: [your Puter password]
+
+# ✅ Credentials saved! No more logins needed!
+```
+
+## 💡 Usage Examples
+
+### Basic Commands
 
 ```bash
 # Simple code modification
 agent "add error handling to login.py"
 
 # Create new functionality
-agent "add JWT auth to the API"
+agent "create a REST API endpoint for user registration"
 
 # Debug issues
-agent "debug why tests are failing"
+agent "debug why the tests are failing"
 
-# Choose specific FREE model (no API key needed!)
-agent --model free-gpt-4 "refactor database queries"        # FREE GPT-4!
-agent --model free-claude-3-opus "analyze this codebase"    # FREE Claude!
-agent --model free-llama-3-70b "optimize this algorithm"    # FREE Llama!
-agent --model grok-4 "explain this in a fun way"            # FREE Grok!
+# Refactor code
+agent "refactor the database queries to use async/await"
+```
 
-# Or use paid models (requires API keys)
-agent --model deepseek-chat "task"  # Cheap
-agent --model gpt-4 "task"          # Premium
+### Model Selection
 
+```bash
+# Use Puter (default - FREE!)
+agent "your task"
+
+# Or specify Puter explicitly
+agent --model puter "your task"
+
+# Optional: Use paid providers if you have API keys
+agent --model gpt-4 "your task"              # Requires OPENAI_API_KEY
+agent --model claude-3-sonnet "your task"    # Requires ANTHROPIC_API_KEY
+agent --model deepseek-chat "your task"      # Requires DEEPSEEK_API_KEY
+```
+
+### Advanced Options
+
+```bash
 # Skip confirmations (trust mode)
 agent --yolo "add logging to all functions"
+
+# Specify workspace
+agent --workspace /path/to/project "your task"
 ```
 
 ### Session Management
@@ -77,9 +92,6 @@ agent --yolo "add logging to all functions"
 ```bash
 # List conversation history
 agent list
-
-# Resume previous session
-agent resume
 
 # Undo last change
 agent undo
@@ -89,12 +101,9 @@ agent undo 3
 
 # View commit history
 agent history
-
-# Restore specific version
-agent restore a3f9d2e
 ```
 
-## Architecture
+## 🏗️ Architecture
 
 ```
 ┌─────────────────┐
@@ -116,226 +125,114 @@ agent restore a3f9d2e
 
 ### Core Components
 
-1. **Request Handler** - Parses natural language using LLM with JSON schema validation
-2. **Code Manager** - Generates unified diff patches, validates syntax, applies changes
+1. **Request Handler** - Parses natural language using Puter AI (GPT-4.1-nano)
+2. **Code Manager** - Generates unified diff patches, validates syntax
 3. **Execution Engine** - Runs code in E2B Firecracker microVMs with resource limits
-4. **State Manager** - Tracks conversation history, file modifications, execution results
+4. **State Manager** - Tracks conversation history, file modifications, git commits
 
-## Security
+## 🔒 Security
 
 ### Multi-Layer Protection
 
-- **Hardware Isolation** - Firecracker microVMs (separate kernel per sandbox)
+- **Hardware Isolation** - Firecracker microVMs (separate kernel per execution)
 - **Resource Limits** - 512MB RAM, 0.5 CPU, 30s timeout
 - **Network Isolation** - No external network access by default
 - **Input Guardrails** - Blocks prompt injection, dangerous patterns
-- **Output Validation** - AST parsing, SQL injection detection, secret scanning
+- **Output Validation** - AST parsing, SQL injection detection, shell escape validation
 - **Human-in-the-Loop** - Preview and approve all changes before applying
 
-### Progressive Trust System
+## 💰 Cost Comparison
 
-```bash
-# First time: Always asks permission
-agent "modify auth.py"
-> Apply changes? [y/n/e/q]
+| Provider | Cost | Auth Method | Status |
+|----------|------|-------------|--------|
+| **Puter** | **FREE** ✨ | Login once | ✅ **Default** |
+| DeepSeek | $0.14/1M tokens | API Key | ✅ Optional |
+| OpenAI GPT-4 | $10/1M tokens | API Key | ✅ Optional |
+| Anthropic Claude | $3/1M tokens | API Key | ✅ Optional |
 
-# Whitelist specific files
-agent trust auth.py
-
-# Future changes to auth.py skip confirmation
-agent "add logging to auth.py"
-> ✓ Changes applied (trusted file)
-
-# Or use --yolo for full automation
-agent --yolo "update all docstrings"
-```
-
-## Configuration
-
-Configuration stored in `~/.codeagent/config.json`:
-
-```json
-{
-  "default_model": "gpt-4-turbo-preview",
-  "auto_commit": true,
-  "sandbox_timeout": 30,
-  "max_context_tokens": 25000,
-  "trusted_files": ["auth.py", "utils.py"],
-  "rate_limit": 100
-}
-```
-
-## Development
-
-### Setup Development Environment
-
-```bash
-# Install with dev dependencies
-pip install -e ".[dev]"
-
-# Run tests
-pytest
-
-# Run with coverage
-pytest --cov=codeagent --cov-report=html
-
-# Format code
-black codeagent/
-ruff check codeagent/
-
-# Type checking
-mypy codeagent/
-```
+## 🛠️ Development
 
 ### Project Structure
 
 ```
 codeagent/
-├── pyproject.toml              # Dependencies, entry point
-├── README.md
-├── codeagent/
-│   ├── __init__.py
-│   ├── __main__.py             # CLI entry point
-│   ├── cli.py                  # Click commands
-│   ├── agent.py                # Core agent orchestration
-│   ├── llm_client.py           # LLM abstraction layer
-│   ├── diff_manager.py         # Diff generation and application
-│   ├── sandbox.py              # E2B integration
-│   ├── state.py                # SQLite state management
-│   ├── guardrails.py           # Input/output validation
-│   └── git_ops.py              # Git operations
-└── tests/
-    ├── test_agent.py
-    ├── test_diff_manager.py
-    ├── test_guardrails.py
-    └── test_sandbox.py
+├── agent.py          # Main orchestration
+├── llm_client.py     # Puter + LLM integrations
+├── cli.py            # Command-line interface
+├── diff_manager.py   # Unified diff generation
+├── git_ops.py        # Git operations
+├── guardrails.py     # Security validation
+├── sandbox.py        # E2B execution
+├── state.py          # SQLite persistence
+└── models.py         # Pydantic data models
 ```
 
-## Examples
-
-### Example 1: Add Rate Limiting
+### Running Tests
 
 ```bash
-$ agent "Add rate limiting to the /api/login endpoint - max 5 attempts per minute per IP"
-
-Analyzing request... ✓
-Intent: modify 2 files
-Target: api/auth.py, middleware/rate_limit.py
-
-Proposed changes:
-━━━━━━━━━━━━━━━━━━━━━━
-+ Add rate_limit decorator to login endpoint
-+ Create new rate limiting middleware with Redis
-
-Preview diff? [y/n] y
-
---- a/api/auth.py
-+++ b/api/auth.py
-@@ ... @@
-+from middleware.rate_limit import rate_limit
-+
- @app.route('/api/login', methods=['POST'])
-+@rate_limit(max_requests=5, window=60)
- def login():
-     username = request.json.get('username')
-     password = request.json.get('password')
-
-Apply changes? [y/n] y
-✓ Changes applied
-✓ Committed: "Add rate limiting to login endpoint"
-
-Run tests in sandbox? [y/n] y
-Running tests... ⠋
-✓ All tests passed (2.3s)
+pytest tests/
 ```
 
-### Example 2: Debug Failing Tests
+## 📝 How It Works
+
+1. **Parse Intent** - Natural language → structured JSON (intent, files, description)
+2. **Generate Diff** - LLM creates unified diff patch
+3. **Validate** - Security checks, syntax validation, guardrails
+4. **Preview** - Show changes to user for approval
+5. **Apply** - Git commit with automatic rollback support
+6. **Execute** - Optional sandboxed execution in E2B microVM
+
+## 🎯 Why CodeAgent?
+
+### vs. GitHub Copilot
+- ✅ FREE (Puter) vs $10-20/month
+- ✅ Terminal-native vs IDE-dependent
+- ✅ Full file changes vs line suggestions
+- ✅ Git integration vs manual commits
+
+### vs. Cursor/Windsurf
+- ✅ FREE vs $20/month
+- ✅ CLI workflow vs GUI
+- ✅ Sandboxed execution vs local
+- ✅ Open source vs proprietary
+
+### vs. Aider
+- ✅ FREE Puter vs paid APIs
+- ✅ E2B sandboxing vs local execution
+- ✅ Security guardrails vs trust-based
+
+## 🤝 Contributing
+
+Contributions welcome! This project is built with:
+- **Python 3.11+**
+- **Puter.ai** - FREE AI API
+- **E2B** - Sandboxed execution
+- **Rich** - Terminal UI
+- **Click** - CLI framework
+- **GitPython** - Git operations
+
+## 📄 License
+
+MIT License - See LICENSE file for details
+
+## 🙏 Acknowledgments
+
+- **Puter.ai** - For providing FREE AI API access
+- **E2B** - For sandboxed execution infrastructure
+- **Anthropic** - For Claude's excellent code generation
+- **OpenAI** - For GPT-4 architecture inspiration
+
+## 🚀 Get Started Now!
 
 ```bash
-$ agent "debug why login tests are failing"
+# Install
+pip install -e .
 
-Analyzing request... ✓
-Intent: debug
-Target: tests/test_auth.py
+# Set E2B key
+export E2B_API_KEY="e2b_b266767831175c7d7dcf030c5e0cc21aa9fe0276"
 
-Running tests in sandbox... ⠋
-✗ Test failed: test_login_with_invalid_credentials
-
-Error: AssertionError: Expected 401, got 500
-  File "tests/test_auth.py", line 45
-    assert response.status_code == 401
-
-Root cause: Missing error handling for database connection
-
-Proposed fix:
-━━━━━━━━━━━━━━━━━━━━━━
-+ Add try-except block in authenticate()
-+ Return 401 on database errors
-
-Apply fix? [y/n] y
-✓ Changes applied
-✓ Tests now passing ✓
+# Start coding!
+agent "create a FastAPI hello world app"
 ```
 
-## Roadmap
-
-### v0.1 (Week 1-2) ✅
-- [x] Core CLI with Click
-- [x] LLM integration (OpenAI/Anthropic)
-- [x] Intent parsing with JSON schema
-- [x] Unified diff generation
-- [x] Git auto-commit
-- [x] E2B sandbox execution
-- [x] Rich terminal UI
-- [x] SQLite state management
-
-### v0.2 (Week 3)
-- [ ] Input/output guardrails
-- [ ] Progressive permission system
-- [ ] Comprehensive test suite
-- [ ] Security audit
-- [ ] Documentation polish
-
-### v1.0 (Future)
-- [ ] Multi-file refactoring
-- [ ] Context compression
-- [ ] Custom model fine-tuning
-- [ ] Team collaboration features
-- [ ] Plugin system
-
-## FAQ
-
-**Q: Which LLM models are supported?**  
-A: OpenAI (GPT-4, GPT-4 Turbo) and Anthropic (Claude 3 Opus, Sonnet, Haiku). Default is GPT-4 Turbo.
-
-**Q: How secure is code execution?**  
-A: Very secure. E2B uses Firecracker microVMs (same tech as AWS Lambda) with hardware-level isolation. Each execution runs in a fresh VM with no network access and strict resource limits.
-
-**Q: Can I use this in CI/CD?**  
-A: Yes! Use `--yolo` flag to skip confirmations. Set API keys as environment variables.
-
-**Q: What happens if the agent makes a mistake?**  
-A: Every change is a git commit. Use `agent undo` to instantly rollback. You can also preview all diffs before applying.
-
-**Q: Does it work with any programming language?**  
-A: Yes, but Python has the best support. The agent can generate code in any language, but syntax validation is Python-specific.
-
-## License
-
-MIT License - see LICENSE file for details
-
-## Contributing
-
-Contributions welcome! Please read CONTRIBUTING.md first.
-
-## Acknowledgments
-
-- Built with [Click](https://click.palletsprojects.com/)
-- Powered by [OpenAI](https://openai.com/) and [Anthropic](https://anthropic.com/)
-- Sandboxed execution via [E2B](https://e2b.dev/)
-- Terminal UI with [Rich](https://rich.readthedocs.io/)
-- Diff engine from [diff-match-patch](https://github.com/google/diff-match-patch)
-
----
-
-**Built in Windsurf IDE with Claude Sonnet 4** 🏄‍♂️
+**No API keys. No subscriptions. Just code.** ✨
