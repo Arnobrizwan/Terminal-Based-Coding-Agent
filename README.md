@@ -23,13 +23,16 @@ pip install -e .
 ### Setup API Keys
 
 ```bash
-# OpenAI (recommended)
+# DeepSeek (cost-effective, recommended)
+export DEEPSEEK_API_KEY="sk-..."
+
+# Or OpenAI
 export OPENAI_API_KEY="sk-..."
 
 # Or Anthropic
 export ANTHROPIC_API_KEY="sk-ant-..."
 
-# E2B for sandboxed execution
+# E2B for sandboxed execution (optional)
 export E2B_API_KEY="..."
 ```
 
@@ -46,7 +49,8 @@ agent "add JWT auth to the API"
 agent "debug why tests are failing"
 
 # Choose specific model
-agent --model claude-sonnet-4 "refactor database queries"
+agent --model deepseek-chat "refactor database queries"
+agent --model deepseek-coder "optimize this algorithm"
 
 # Skip confirmations (trust mode)
 agent --yolo "add logging to all functions"

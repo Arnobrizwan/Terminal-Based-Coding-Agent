@@ -30,6 +30,8 @@ console = Console()
             "claude-3-opus-20240229",
             "claude-3-sonnet-20240229",
             "claude-3-haiku-20240307",
+            "deepseek-chat",
+            "deepseek-coder",
         ],
         case_sensitive=False,
     ),
@@ -315,6 +317,7 @@ def config():
         console.print("\n[bold]Configuration:[/bold]\n")
 
         # Check API keys
+        deepseek_key = os.getenv("DEEPSEEK_API_KEY")
         openai_key = os.getenv("OPENAI_API_KEY")
         anthropic_key = os.getenv("ANTHROPIC_API_KEY")
         e2b_key = os.getenv("E2B_API_KEY")
@@ -323,6 +326,10 @@ def config():
         table.add_column("Setting", style="cyan")
         table.add_column("Value", style="white")
 
+        table.add_row(
+            "DeepSeek API Key",
+            "[green]✓ Set[/green]" if deepseek_key else "[red]✗ Not set[/red]",
+        )
         table.add_row(
             "OpenAI API Key",
             "[green]✓ Set[/green]" if openai_key else "[red]✗ Not set[/red]",
@@ -347,9 +354,10 @@ def config():
         console.print(table)
 
         # Show setup instructions if keys missing
-        if not openai_key and not anthropic_key:
+        if not deepseek_key and not openai_key and not anthropic_key:
             console.print("\n[yellow]⚠ No LLM API keys configured![/yellow]")
             console.print("\nSet up API keys:")
+            console.print("  export DEEPSEEK_API_KEY='sk-...'")
             console.print("  export OPENAI_API_KEY='sk-...'")
             console.print("  export ANTHROPIC_API_KEY='sk-ant-...'")
 
@@ -445,20 +453,25 @@ def _get_config_from_options(model: str, workspace: str) -> AgentConfig:
             provider = ModelProvider.OPENAI
         elif model.startswith("claude"):
             provider = ModelProvider.ANTHROPIC
+        elif model.startswith("deepseek"):
+            provider = ModelProvider.DEEPSEEK
         else:
             raise ValueError(f"Unknown model: {model}")
 
         model_config = ModelConfig(provider=provider, model_name=model)
     else:
         # Use default (will be determined by available API keys)
-        if os.getenv("OPENAI_API_KEY"):
+        if os.getenv("DEEPSEEK_API_KEY"):
+            provider = ModelProvider.DEEPSEEK
+            model = "deepseek-chat"
+        elif os.getenv("OPENAI_API_KEY"):
             provider = ModelProvider.OPENAI
             model = "gpt-4-turbo-preview"
         elif os.getenv("ANTHROPIC_API_KEY"):
             provider = ModelProvider.ANTHROPIC
             model = "claude-3-sonnet-20240229"
         else:
-            raise ValueError("No LLM API key found. Set OPENAI_API_KEY or ANTHROPIC_API_KEY")
+            raise ValueError("No LLM API key found. Set DEEPSEEK_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY")
 
         model_config = ModelConfig(provider=provider, model_name=model)
 

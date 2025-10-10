@@ -86,7 +86,10 @@ class CodeAgent:
     def _get_default_config(self) -> AgentConfig:
         """Get default agent configuration."""
         # Determine which provider to use based on available API keys
-        if os.getenv("OPENAI_API_KEY"):
+        if os.getenv("DEEPSEEK_API_KEY"):
+            provider = ModelProvider.DEEPSEEK
+            model_name = "deepseek-chat"
+        elif os.getenv("OPENAI_API_KEY"):
             provider = ModelProvider.OPENAI
             model_name = "gpt-4-turbo-preview"
         elif os.getenv("ANTHROPIC_API_KEY"):
@@ -94,7 +97,7 @@ class CodeAgent:
             model_name = "claude-3-sonnet-20240229"
         else:
             raise ValueError(
-                "No LLM API key found. Set OPENAI_API_KEY or ANTHROPIC_API_KEY"
+                "No LLM API key found. Set DEEPSEEK_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY"
             )
 
         model_config = ModelConfig(provider=provider, model_name=model_name)

@@ -435,6 +435,148 @@ Analyze this error and provide a fix in JSON format."""
         return text
 
 
+class DeepSeekClient(LLMClient):
+    """DeepSeek LLM client implementation (OpenAI-compatible API)."""
+
+    INTENT_SCHEMA = {
+        "type": "object",
+        "properties": {
+            "intent": {
+                "type": "string",
+                "enum": ["create", "modify", "debug", "refactor", "execute"],
+            },
+            "target_files": {"type": "array", "items": {"type": "string"}},
+            "description": {"type": "string"},
+            "requires_execution": {"type": "boolean"},
+            "reasoning": {"type": "string"},
+        },
+        "required": ["intent", "description"],
+        "additionalProperties": False,
+    }
+
+    def __init__(self, config: ModelConfig):
+        """Initialize DeepSeek client."""
+        super().__init__(config)
+        api_key = os.getenv("DEEPSEEK_API_KEY")
+        if not api_key:
+            raise ValueError("DEEPSEEK_API_KEY environment variable not set")
+        
+        # DeepSeek uses OpenAI-compatible API
+        self.client = OpenAI(
+            api_key=api_key,
+            base_url="https://api.deepseek.com"
+        )
+
+    def generate_intent(self, prompt: str, context: Optional[str] = None) -> Intent:
+        """Parse natural language into structured intent using JSON schema."""
+        system_prompt = self._get_intent_system_prompt()
+
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": self._format_intent_prompt(prompt, context)},
+        ]
+
+        response = self.client.chat.completions.create(
+            model=self.config.model_name,
+            messages=messages,
+            temperature=self.config.temperature,
+            max_tokens=1000,
+            response_format={"type": "json_object"},
+        )
+
+        content = response.choices[0].message.content
+        if not content:
+            raise ValueError("Empty response from DeepSeek")
+
+        intent_data = json.loads(content)
+        return Intent(**intent_data)
+
+    def generate_diff(
+        self,
+        intent: Intent,
+        file_contents: Dict[str, str],
+        context: Optional[str] = None,
+    ) -> str:
+        """Generate unified diff using DeepSeek."""
+        system_prompt = self._get_diff_system_prompt()
+
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {
+                "role": "user",
+                "content": self._format_diff_prompt(intent, file_contents, context),
+            },
+        ]
+
+        response = self.client.chat.completions.create(
+            model=self.config.model_name,
+            messages=messages,
+            temperature=self.config.temperature,
+            max_tokens=self.config.max_tokens,
+        )
+
+        content = response.choices[0].message.content
+        if not content:
+            raise ValueError("Empty response from DeepSeek")
+
+        return content
+
+    def analyze_error(
+        self, error: str, code: str, context: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Analyze error and suggest fixes."""
+        system_prompt = """You are an expert debugging assistant.
+Analyze errors, identify root causes, and suggest minimal fixes.
+Respond in JSON format with: root_cause, explanation, suggested_fix."""
+
+        user_prompt = f"""Error:
+{error}
+
+Code:
+{code}
+
+{f"Context: {context}" if context else ""}
+
+Analyze this error and provide a fix."""
+
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+
+        response = self.client.chat.completions.create(
+            model=self.config.model_name,
+            messages=messages,
+            temperature=self.config.temperature,
+            max_tokens=2000,
+            response_format={"type": "json_object"},
+        )
+
+        content = response.choices[0].message.content
+        if not content:
+            raise ValueError("Empty response from DeepSeek")
+
+        return json.loads(content)
+
+    def _get_intent_system_prompt(self) -> str:
+        """Get system prompt for intent parsing (same as OpenAI)."""
+        return OpenAIClient(self.config)._get_intent_system_prompt()
+
+    def _get_diff_system_prompt(self) -> str:
+        """Get system prompt for diff generation (same as OpenAI)."""
+        return OpenAIClient(self.config)._get_diff_system_prompt()
+
+    def _format_intent_prompt(self, prompt: str, context: Optional[str]) -> str:
+        """Format prompt for intent parsing."""
+        return OpenAIClient(self.config)._format_intent_prompt(prompt, context)
+
+    def _format_diff_prompt(
+        self, intent: Intent, file_contents: Dict[str, str], context: Optional[str]
+    ) -> str:
+        """Format prompt for diff generation."""
+        return OpenAIClient(self.config)._format_diff_prompt(intent, file_contents, context)
+
+
 def create_llm_client(config: ModelConfig) -> LLMClient:
     """
     Factory function to create appropriate LLM client.
@@ -452,5 +594,7 @@ def create_llm_client(config: ModelConfig) -> LLMClient:
         return OpenAIClient(config)
     elif config.provider == ModelProvider.ANTHROPIC:
         return AnthropicClient(config)
+    elif config.provider == ModelProvider.DEEPSEEK:
+        return DeepSeekClient(config)
     else:
         raise ValueError(f"Unsupported provider: {config.provider}")
