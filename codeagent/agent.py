@@ -387,11 +387,21 @@ class CodeAgent:
             Dictionary mapping filepath to content
         """
         file_contents = {}
+        max_size_kb = getattr(self.config.safety, "max_file_size_kb", 1024)
 
         for filepath in filepaths:
             full_path = os.path.join(self.workspace_path, filepath)
 
             if os.path.exists(full_path):
+                try:
+                    validate_file_size(full_path, max_size_kb=max_size_kb)
+                except GuardrailViolation as violation:
+                    console.print(f"[yellow]⚠ Skipping {filepath}: {violation}[/yellow]")
+                    continue
+                except Exception as e:
+                    console.print(f"[yellow]⚠ Could not validate {filepath}: {e}[/yellow]")
+                    continue
+
                 try:
                     with open(full_path, "r", encoding="utf-8") as f:
                         file_contents[filepath] = f.read()
