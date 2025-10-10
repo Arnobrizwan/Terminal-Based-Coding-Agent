@@ -78,13 +78,9 @@ class Conversation:
 class ModelProvider(str, Enum):
     """Supported LLM providers."""
 
-    PUTER_OPENAI = "puter-openai"
-    PUTER_CLAUDE = "puter-claude"
-    PUTER_LLAMA = "puter-llama"
-    PUTER_GROK = "puter-grok"
-    PUTER_OPENROUTER = "puter-openrouter"
-    PUTER_LIQUID = "puter-liquid"
-    PUTER_KIMI = "puter-kimi"
+    OPENAI = "openai"
+    ANTHROPIC = "anthropic"
+    DEEPSEEK = "deepseek"
 
 
 class ModelConfig(BaseModel):

@@ -1,4 +1,4 @@
-"""LLM client abstraction supporting OpenAI, Anthropic, and DeepSeek."""
+"""LLM client abstraction supporting FREE Puter.js API with temp user creation."""
 
 import json
 import os
@@ -670,18 +670,111 @@ Generate ONLY the unified diff, no explanations before or after."""
 
 
 class PuterClient(LLMClient):
-    """Universal Puter.js client for FREE access to multiple LLM providers.
-    
-    Supports: OpenAI, Claude, Grok, Llama, OpenRouter, Liquid AI, Kimi K2
-    All completely FREE via Puter.js - no API keys needed!
-    """
+    """Puter's FREE AI API client with automatic temp user creation - NO API KEY NEEDED!"""
 
-    PUTER_API_URL = "https://api.puter.com/drivers/call"
+    PUTER_AUTH_FILE = os.path.expanduser("~/.puter_auth.json")
 
     def __init__(self, config: ModelConfig):
-        """Initialize Puter client (no API key needed!)."""
+        """Initialize Puter client with automatic temp user creation."""
         super().__init__(config)
-        # No API key needed for Puter.js!
+        self.app_token = self._get_or_create_app_token()
+
+    def _get_or_create_app_token(self) -> str:
+        """Get existing app token or create new temp user and get token."""
+        # Try to read existing token
+        existing_token = self._read_app_token()
+        if existing_token:
+            return existing_token
+
+        # Create new temp user and get tokens
+        auth_token = self._signup_temp_user()
+        app_token = self._get_user_app_token(auth_token)
+
+        # Save for future use
+        self._save_app_token(app_token)
+        return app_token
+
+    def _signup_temp_user(self) -> str:
+        """Create a temporary user account and return auth token."""
+        url = "https://puter.com/signup"
+        headers = {
+            "Content-Type": "application/json",
+            "host": "api.puter.com",
+            "connection": "keep-alive",
+            "sec-ch-ua-platform": "macOS",
+            "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+            "sec-ch-ua": '"Google Chrome";v="135", "Not-A.Brand";v="8", "Chromium";v="135"',
+            "sec-ch-ua-mobile": "?0",
+            "accept": "*/*",
+            "origin": "https://puter.com",
+            "sec-fetch-site": "same-site",
+            "sec-fetch-mode": "cors",
+            "sec-fetch-dest": "empty",
+            "referer": "https://puter.com/",
+            "accept-encoding": "gzip",
+            "accept-language": "en-US,en;q=0.9"
+        }
+        body = {"is_temp": True}
+
+        try:
+            response = requests.post(url, headers=headers, json=body, timeout=30)
+            response.raise_for_status()
+            auth_token = response.json().get("token")
+            if not auth_token:
+                raise ValueError("No auth token in signup response")
+            return auth_token
+        except Exception as e:
+            raise ValueError(f"Failed to create temp user: {e}")
+
+    def _get_user_app_token(self, auth_token: str) -> str:
+        """Get user app token using auth token."""
+        url = "https://api.puter.com/auth/get-user-app-token"
+        headers = {
+            "host": "api.puter.com",
+            "connection": "keep-alive",
+            "authorization": f"Bearer {auth_token}",
+            "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+            "accept": "*/*",
+            "origin": "https://puter.com",
+            "sec-fetch-site": "same-site",
+            "sec-fetch-mode": "cors",
+            "sec-fetch-dest": "empty",
+            "referer": "https://puter.com/",
+            "accept-encoding": "gzip",
+            "accept-language": "en-US,en;q=0.9",
+            "content-type": "application/json"
+        }
+        body = {"origin": "http://localhost:5500"}
+
+        try:
+            response = requests.post(url, headers=headers, json=body, timeout=30)
+            response.raise_for_status()
+            app_token = response.json().get("token")
+            if not app_token:
+                raise ValueError("No app token in response")
+            return app_token
+        except Exception as e:
+            raise ValueError(f"Failed to get app token: {e}")
+
+    def _read_app_token(self) -> Optional[str]:
+        """Read saved app token from file."""
+        try:
+            if os.path.exists(self.PUTER_AUTH_FILE):
+                with open(self.PUTER_AUTH_FILE, 'r') as f:
+                    data = json.load(f)
+                    return data.get("app_token")
+        except Exception:
+            pass
+        return None
+
+    def _save_app_token(self, app_token: str):
+        """Save app token to file."""
+        try:
+            data = {"app_token": app_token}
+            with open(self.PUTER_AUTH_FILE, 'w') as f:
+                json.dump(data, f, indent=2)
+        except Exception:
+            pass  # Non-critical failure
 
     def generate_intent(self, prompt: str, context: Optional[str] = None) -> Intent:
         """Parse natural language into structured intent using Grok via Puter."""
@@ -777,7 +870,20 @@ Analyze this error and provide a fix in JSON format."""
         temperature: float = 0.2,
         max_tokens: int = 4096
     ) -> str:
-        """Call Puter.js API to interact with Grok."""
+        """Call Puter.js API with authenticated request."""
+        # Get the driver name from provider
+        driver_map = {
+            "puter-openai": "openai",
+            "puter-claude": "anthropic-claude",
+            "puter-llama": "meta-llama",
+            "puter-grok": "openrouter",
+            "puter-openrouter": "openrouter",
+            "puter-liquid": "liquid-ai",
+            "puter-kimi": "kimi-k2"
+        }
+
+        driver = driver_map.get(self.config.provider.value, "openrouter")
+
         # Convert messages to Puter format
         if len(messages) == 1:
             prompt = messages[0]["content"]
@@ -787,7 +893,7 @@ Analyze this error and provide a fix in JSON format."""
 
         payload = {
             "interface": "puter-chat-completion",
-            "driver": "openrouter",
+            "driver": driver,
             "method": "complete",
             "args": {
                 "messages": [{"role": "user", "content": prompt}],
@@ -797,17 +903,33 @@ Analyze this error and provide a fix in JSON format."""
             }
         }
 
+        headers = {
+            "host": "api.puter.com",
+            "connection": "keep-alive",
+            "authorization": f"Bearer {self.app_token}",
+            "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+            "content-type": "application/json;charset=UTF-8",
+            "accept": "text/event-stream",
+            "origin": "http://localhost:5500",
+            "sec-fetch-site": "cross-site",
+            "sec-fetch-mode": "cors",
+            "sec-fetch-dest": "empty",
+            "referer": "http://localhost:5500/",
+            "accept-encoding": "gzip",
+            "accept-language": "en-US,en;q=0.9"
+        }
+
         try:
             response = requests.post(
-                self.PUTER_API_URL,
+                "https://api.puter.com/drivers/call",
                 json=payload,
-                headers={"Content-Type": "application/json"},
+                headers=headers,
                 timeout=self.config.timeout
             )
             response.raise_for_status()
-            
+
             result = response.json()
-            
+
             # Extract message content from Puter response
             if "message" in result and "content" in result["message"]:
                 return result["message"]["content"]
@@ -815,7 +937,7 @@ Analyze this error and provide a fix in JSON format."""
                 return result["choices"][0]["message"]["content"]
             else:
                 raise ValueError(f"Unexpected Puter API response format: {result}")
-                
+
         except requests.exceptions.RequestException as e:
             raise ValueError(f"Puter API request failed: {e}")
 
