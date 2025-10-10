@@ -23,13 +23,19 @@ pip install -e .
 ### Setup API Keys
 
 ```bash
-# DeepSeek (cost-effective, recommended)
+# 🎉 FREE OPTION: No API key needed!
+# Grok via Puter.js works immediately with zero setup
+# Just use: agent --model grok-4 "your task"
+
+# Or use paid providers:
+
+# DeepSeek (cost-effective)
 export DEEPSEEK_API_KEY="sk-..."
 
-# Or OpenAI
+# OpenAI
 export OPENAI_API_KEY="sk-..."
 
-# Or Anthropic
+# Anthropic
 export ANTHROPIC_API_KEY="sk-ant-..."
 
 # E2B for sandboxed execution (optional)
@@ -49,8 +55,9 @@ agent "add JWT auth to the API"
 agent "debug why tests are failing"
 
 # Choose specific model
-agent --model deepseek-chat "refactor database queries"
-agent --model deepseek-coder "optimize this algorithm"
+agent --model grok-4 "refactor database queries"  # FREE!
+agent --model deepseek-chat "optimize this algorithm"
+agent --model gpt-4 "complex refactoring"
 
 # Skip confirmations (trust mode)
 agent --yolo "add logging to all functions"
