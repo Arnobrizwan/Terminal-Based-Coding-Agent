@@ -1,9 +1,10 @@
 """
-LLM client abstraction supporting OpenAI and Anthropic.
+LLM client abstraction supporting OpenAI, Anthropic, DeepSeek, and Grok.
 """
 
 import json
 import os
+import requests
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
 
@@ -615,6 +616,209 @@ Generate ONLY the unified diff, no explanations before or after."""
         return "\n".join(parts)
 
 
+class GrokClient(LLMClient):
+    """Grok LLM client implementation using free Puter.js API."""
+
+    PUTER_API_URL = "https://api.puter.com/drivers/call"
+
+    def __init__(self, config: ModelConfig):
+        """Initialize Grok client (no API key needed - uses Puter.js)."""
+        super().__init__(config)
+        # No API key needed for Puter.js!
+
+    def generate_intent(self, prompt: str, context: Optional[str] = None) -> Intent:
+        """Parse natural language into structured intent using Grok via Puter."""
+        system_prompt = self._get_intent_system_prompt()
+        user_prompt = self._format_intent_prompt(prompt, context)
+
+        response = self._call_puter_api(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=self.config.temperature,
+            max_tokens=1000
+        )
+
+        # Extract JSON from response
+        content = response.strip()
+        try:
+            intent_data = json.loads(content)
+        except json.JSONDecodeError:
+            # Try to extract JSON from markdown code blocks
+            if "```json" in content:
+                content = content.split("```json")[1].split("```")[0].strip()
+            elif "```" in content:
+                content = content.split("```")[1].split("```")[0].strip()
+            intent_data = json.loads(content)
+
+        return Intent(**intent_data)
+
+    def generate_diff(
+        self,
+        intent: Intent,
+        file_contents: Dict[str, str],
+        context: Optional[str] = None,
+    ) -> str:
+        """Generate unified diff using Grok via Puter."""
+        system_prompt = self._get_diff_system_prompt()
+        user_prompt = self._format_diff_prompt(intent, file_contents, context)
+
+        response = self._call_puter_api(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=self.config.temperature,
+            max_tokens=self.config.max_tokens
+        )
+
+        return response
+
+    def analyze_error(
+        self, error: str, code: str, context: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Analyze error and suggest fixes using Grok."""
+        system_prompt = """You are an expert debugging assistant.
+Analyze errors, identify root causes, and suggest minimal fixes.
+Respond in JSON format with: root_cause, explanation, suggested_fix."""
+
+        user_prompt = f"""Error:
+{error}
+
+Code:
+{code}
+
+{f"Context: {context}" if context else ""}
+
+Analyze this error and provide a fix in JSON format."""
+
+        response = self._call_puter_api(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=self.config.temperature,
+            max_tokens=2000
+        )
+
+        # Extract JSON from response
+        content = response.strip()
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError:
+            # Try to extract JSON from markdown code blocks
+            if "```json" in content:
+                content = content.split("```json")[1].split("```")[0].strip()
+            elif "```" in content:
+                content = content.split("```")[1].split("```")[0].strip()
+            return json.loads(content)
+
+    def _call_puter_api(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float = 0.2,
+        max_tokens: int = 4096
+    ) -> str:
+        """Call Puter.js API to interact with Grok."""
+        # Convert messages to Puter format
+        if len(messages) == 1:
+            prompt = messages[0]["content"]
+        else:
+            # Combine system and user messages
+            prompt = "\n\n".join([msg["content"] for msg in messages])
+
+        payload = {
+            "interface": "puter-chat-completion",
+            "driver": "openrouter",
+            "method": "complete",
+            "args": {
+                "messages": [{"role": "user", "content": prompt}],
+                "model": self.config.model_name,
+                "temperature": temperature,
+                "max_tokens": max_tokens
+            }
+        }
+
+        try:
+            response = requests.post(
+                self.PUTER_API_URL,
+                json=payload,
+                headers={"Content-Type": "application/json"},
+                timeout=self.config.timeout
+            )
+            response.raise_for_status()
+            
+            result = response.json()
+            
+            # Extract message content from Puter response
+            if "message" in result and "content" in result["message"]:
+                return result["message"]["content"]
+            elif "choices" in result and len(result["choices"]) > 0:
+                return result["choices"][0]["message"]["content"]
+            else:
+                raise ValueError(f"Unexpected Puter API response format: {result}")
+                
+        except requests.exceptions.RequestException as e:
+            raise ValueError(f"Puter API request failed: {e}")
+
+    def _get_intent_system_prompt(self) -> str:
+        """Get system prompt for intent parsing."""
+        return """You are CodeAgent, an expert coding assistant that parses natural language into structured intents.
+
+# YOUR TASK
+Parse user requests into structured JSON with these fields:
+- intent: One of [create, modify, debug, refactor, execute]
+- target_files: Array of file paths mentioned or implied
+- description: Clear description of what needs to be done
+- requires_execution: Boolean indicating if code execution is needed
+- reasoning: Brief chain-of-thought explaining your interpretation
+
+# RULES
+1. Infer target_files from context if not explicitly mentioned
+2. Set requires_execution=true for debugging or testing tasks
+3. Be specific in descriptions
+4. Use reasoning to show your thought process
+
+Respond ONLY with valid JSON matching the schema. No markdown, no explanations."""
+
+    def _get_diff_system_prompt(self) -> str:
+        """Get system prompt for diff generation."""
+        return """You are CodeAgent, an expert coding assistant that generates code changes.
+
+Use unified diff format for all changes. Generate high-level diffs - replace entire functions, not single lines.
+Follow existing code style and verify syntax correctness.
+
+Generate ONLY the unified diff, no explanations before or after."""
+
+    def _format_intent_prompt(self, prompt: str, context: Optional[str]) -> str:
+        """Format prompt for intent parsing."""
+        parts = [f"User request: {prompt}"]
+        if context:
+            parts.append(f"\nCodebase context:\n{context}")
+        parts.append("\nParse this into structured intent JSON.")
+        return "\n".join(parts)
+
+    def _format_diff_prompt(
+        self, intent: Intent, file_contents: Dict[str, str], context: Optional[str]
+    ) -> str:
+        """Format prompt for diff generation."""
+        parts = [
+            f"Intent: {intent.intent}",
+            f"Description: {intent.description}",
+            f"Target files: {', '.join(intent.target_files) if intent.target_files else 'auto-detect'}",
+        ]
+        if file_contents:
+            parts.append("\nCurrent file contents:")
+            for filepath, content in file_contents.items():
+                parts.append(f"\n--- {filepath} ---")
+                parts.append(content[:5000])
+        if context:
+            parts.append(f"\nAdditional context:\n{context}")
+        parts.append("\nGenerate unified diff for the required changes.")
+        return "\n".join(parts)
+
+
 def create_llm_client(config: ModelConfig) -> LLMClient:
     """
     Factory function to create appropriate LLM client.
@@ -634,5 +838,7 @@ def create_llm_client(config: ModelConfig) -> LLMClient:
         return AnthropicClient(config)
     elif config.provider == ModelProvider.DEEPSEEK:
         return DeepSeekClient(config)
+    elif config.provider == ModelProvider.GROK:
+        return GrokClient(config)
     else:
         raise ValueError(f"Unsupported provider: {config.provider}")

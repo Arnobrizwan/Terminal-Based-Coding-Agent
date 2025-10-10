@@ -81,6 +81,7 @@ class ModelProvider(str, Enum):
     OPENAI = "openai"
     ANTHROPIC = "anthropic"
     DEEPSEEK = "deepseek"
+    GROK = "grok"
 
 
 class ModelConfig(BaseModel):

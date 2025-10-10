@@ -32,6 +32,9 @@ console = Console()
             "claude-3-haiku-20240307",
             "deepseek-chat",
             "deepseek-coder",
+            "grok-4",
+            "grok-3",
+            "grok-code-fast-1",
         ],
         case_sensitive=False,
     ),
@@ -455,12 +458,22 @@ def _get_config_from_options(model: str, workspace: str) -> AgentConfig:
             provider = ModelProvider.ANTHROPIC
         elif model.startswith("deepseek"):
             provider = ModelProvider.DEEPSEEK
+        elif model.startswith("grok"):
+            provider = ModelProvider.GROK
+            # Map to Puter.js model names
+            if model == "grok-4":
+                model = "x-ai/grok-4"
+            elif model == "grok-3":
+                model = "x-ai/grok-3"
+            elif model == "grok-code-fast-1":
+                model = "x-ai/grok-code-fast-1"
         else:
             raise ValueError(f"Unknown model: {model}")
 
         model_config = ModelConfig(provider=provider, model_name=model)
     else:
         # Use default (will be determined by available API keys)
+        # Grok is free, so prioritize it if no API keys are set
         if os.getenv("DEEPSEEK_API_KEY"):
             provider = ModelProvider.DEEPSEEK
             model = "deepseek-chat"
@@ -471,7 +484,9 @@ def _get_config_from_options(model: str, workspace: str) -> AgentConfig:
             provider = ModelProvider.ANTHROPIC
             model = "claude-3-sonnet-20240229"
         else:
-            raise ValueError("No LLM API key found. Set DEEPSEEK_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY")
+            # Fall back to free Grok via Puter.js
+            provider = ModelProvider.GROK
+            model = "x-ai/grok-4"
 
         model_config = ModelConfig(provider=provider, model_name=model)
 

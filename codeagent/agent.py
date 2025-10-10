@@ -96,9 +96,9 @@ class CodeAgent:
             provider = ModelProvider.ANTHROPIC
             model_name = "claude-3-sonnet-20240229"
         else:
-            raise ValueError(
-                "No LLM API key found. Set DEEPSEEK_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY"
-            )
+            # Fall back to free Grok via Puter.js (no API key needed!)
+            provider = ModelProvider.GROK
+            model_name = "x-ai/grok-4"
 
         model_config = ModelConfig(provider=provider, model_name=model_name)
 
