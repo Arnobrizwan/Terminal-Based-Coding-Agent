@@ -92,3 +92,9 @@ class TestSecretScanning:
         monkeypatch.setitem(os.environ, "TERM", "dumb")
         output = render_secret_warnings(["Potential secret detected"])
         assert "Potential secret detected" in output
+
+    def test_invalid_custom_pattern_is_ignored(self, monkeypatch):
+        monkeypatch.setenv("CODEAGENT_SECRET_PATTERNS", json.dumps({"[": "Broken"}))
+        reset_secret_cache()
+        warnings = scan_for_secrets("no secrets here")
+        assert warnings == []

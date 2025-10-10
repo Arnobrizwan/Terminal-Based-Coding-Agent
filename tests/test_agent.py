@@ -3,12 +3,22 @@ Tests for core agent functionality.
 """
 
 import os
+import sqlite3
 import tempfile
 
 import pytest
+from git.exc import GitCommandError
 
 from codeagent.agent import CodeAgent
-from codeagent.models import AgentConfig, ModelConfig, ModelProvider
+from codeagent.models import (
+    AgentConfig,
+    CodeChange,
+    ExecutionResult,
+    Intent,
+    IntentType,
+    ModelConfig,
+    ModelProvider,
+)
 
 
 class TestCodeAgent:
@@ -71,6 +81,10 @@ class TestCodeAgent:
         """Test undo functionality."""
         # Create a commit
         test_file = os.path.join(temp_workspace, "test.py")
+
+        # Initial baseline commit so HEAD~1 exists
+        agent.git_manager.commit_changes(["test.py"], "Initial commit")
+
         with open(test_file, "w") as f:
             f.write("def hello():\n    print('Modified')\n")
 
@@ -98,6 +112,64 @@ class TestCodeAgent:
         """Test showing conversation history."""
         # Should not raise exception even with no conversations
         agent.show_conversations(10)
+
+    def test_process_request_database_failure(self, agent, monkeypatch):
+        """Simulate database failure during conversation persist."""
+
+        class StubLLM:
+            def generate_intent(self, prompt, context=None):
+                return Intent(
+                    intent=IntentType.MODIFY,
+                    target_files=["test.py"],
+                    description="Update greeting",
+                    requires_execution=False,
+                    reasoning="Stub",
+                )
+
+            def generate_diff(self, intent, file_contents, context=None):
+                return """--- a/test.py
++++ b/test.py
+@@ -1,2 +1,3 @@
+ def hello():
+-    print('Hello')
++    print('Hello, test!')
++    return True
+"""
+
+        monkeypatch.setattr(agent, "llm_client", StubLLM())
+        monkeypatch.setattr(
+            agent.state_manager,
+            "save_conversation",
+            lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("db failure")),
+        )
+
+        with pytest.raises(RuntimeError):
+            agent.process_request("Update greeting", auto_approve=True)
+
+    def test_undo_changes_git_failure(self, agent, monkeypatch):
+        """Ensure git failures propagate during undo."""
+
+        def fail(*args, **kwargs):
+            raise GitCommandError("reset", 128, "fatal", "fatal")
+
+        monkeypatch.setattr(agent.git_manager, "undo_last_commit", fail)
+
+        with pytest.raises(GitCommandError):
+            agent.undo_changes(1)
+
+    def test_execute_code_sandbox_failure(self, agent, temp_workspace, monkeypatch):
+        """Sandbox errors should bubble up for the caller to handle."""
+        test_file = os.path.join(temp_workspace, "run.py")
+        with open(test_file, "w") as f:
+            f.write("print('hello')\n")
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("sandbox failure")
+
+        monkeypatch.setattr(agent.sandbox_manager, "execute_code", boom)
+
+        with pytest.raises(RuntimeError):
+            agent._execute_code(["run.py"])
 
 
 class TestAgentConfig:

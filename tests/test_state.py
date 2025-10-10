@@ -5,6 +5,8 @@ Basic regression tests for the StateManager to ensure WAL mode and retry setup.
 import os
 import sqlite3
 import tempfile
+import threading
+import time
 
 from codeagent.models import CodeChange, ExecutionResult, Intent, IntentType
 from codeagent.state import StateManager
@@ -27,6 +29,30 @@ def test_wal_mode_enabled():
             pragma = manager.conn.execute("PRAGMA journal_mode").fetchone()[0]
             assert pragma.lower() == "wal"
         finally:
+            manager.close()
+
+
+def test_transaction_retries_on_lock():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = os.path.join(tmpdir, "state.db")
+        manager = StateManager(db_path=db_path)
+        blocker = sqlite3.connect(db_path, timeout=1, check_same_thread=False)
+        blocker.execute("PRAGMA journal_mode=WAL")
+        blocker.execute("BEGIN IMMEDIATE;")
+
+        def release_lock():
+            time.sleep(0.1)
+            blocker.commit()
+
+        thread = threading.Thread(target=release_lock)
+        thread.start()
+
+        try:
+            manager.add_trusted_file("locked.py")
+            assert "locked.py" in manager.get_trusted_files()
+        finally:
+            thread.join()
+            blocker.close()
             manager.close()
 
 
