@@ -15,7 +15,14 @@ from rich.table import Table
 
 from codeagent.diff_manager import DiffManager
 from codeagent.git_ops import GitManager
-from codeagent.guardrails import GuardrailViolation, InputGuardrails, OutputGuardrails, validate_file_size
+from codeagent.guardrails import (
+    GuardrailViolation,
+    InputGuardrails,
+    OutputGuardrails,
+    render_secret_warnings,
+    scan_for_secrets,
+    validate_file_size,
+)
 from codeagent.llm_client import LLMClient, create_llm_client
 from codeagent.models import (
     AgentConfig,
@@ -407,8 +414,20 @@ class CodeAgent:
     def _display_diff(self, diff_text: str) -> None:
         """Display diff with syntax highlighting."""
         console.print("\n[bold]Proposed Changes:[/bold]")
+        preview = self.diff_manager.preview_diff(diff_text)
+        if preview.strip():
+            console.print(preview, markup=False)
+
+        console.print("\n[dim]Unified diff:[/dim]")
         syntax = Syntax(diff_text, "diff", theme="monokai", line_numbers=False)
         console.print(syntax)
+
+        secret_warnings = scan_for_secrets(diff_text)
+        if secret_warnings:
+            console.print("\n[bold yellow]Secret Scan Warnings:[/bold yellow]")
+            warning_text = render_secret_warnings(secret_warnings)
+            if warning_text:
+                console.print(warning_text, markup=False)
 
     def _confirm_changes(self, files: List[str]) -> bool:
         """

@@ -4,11 +4,14 @@ Diff generation and application using unified diff format.
 
 import os
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 import diff_match_patch as dmp_module
 
 from codeagent.guardrails import OutputGuardrails
+from rich.console import Console
+from rich.panel import Panel
+from rich.text import Text
 
 
 class DiffManager:
@@ -268,28 +271,44 @@ class DiffManager:
             Formatted preview string
         """
         file_changes = self.parse_unified_diff(diff_text)
-
-        preview_lines = []
+        sections = []
 
         for file_change in file_changes:
             filepath = file_change["filepath"]
-            preview_lines.append(f"\n📄 {filepath}")
-            preview_lines.append("─" * 50)
+            file_text = Text()
 
-            for hunk in file_change["hunks"]:
+            for index, hunk in enumerate(file_change["hunks"], start=1):
                 additions = sum(1 for line in hunk["lines"] if line["type"] == "add")
                 deletions = sum(1 for line in hunk["lines"] if line["type"] == "remove")
 
-                preview_lines.append(f"\n  +{additions} -{deletions} lines")
+                header = f"@@ -{hunk['old_start']},{hunk['old_count']} +{hunk['new_start']},{hunk['new_count']} @@"
+                file_text.append(header + "\n", style="cyan")
 
-                # Show actual changes
                 for line in hunk["lines"]:
                     if line["type"] == "add":
-                        preview_lines.append(f"  + {line['content']}")
+                        file_text.append(f"+ {line['content']}\n", style="green")
                     elif line["type"] == "remove":
-                        preview_lines.append(f"  - {line['content']}")
+                        file_text.append(f"- {line['content']}\n", style="red")
+                    else:
+                        file_text.append(f"  {line['content']}\n", style="dim")
 
-        return "\n".join(preview_lines)
+                if index < len(file_change["hunks"]):
+                    file_text.append("\n")
+
+            panel = Panel(
+                file_text or Text("No changes detected.", style="dim"),
+                title=f"📄 {filepath}",
+                subtitle=f"+{sum(1 for h in file_change['hunks'] for l in h['lines'] if l['type']=='add')} "
+                f"-{sum(1 for h in file_change['hunks'] for l in h['lines'] if l['type']=='remove')}",
+                border_style="cyan",
+                expand=False,
+            )
+            sections.append(panel)
+
+        console = Console(width=100, record=True)
+        for section in sections:
+            console.print(section)
+        return console.export_text(clear=False)
 
     def validate_diff_syntax(self, diff_text: str, language: str = "python") -> Tuple[bool, List[str]]:
         """
