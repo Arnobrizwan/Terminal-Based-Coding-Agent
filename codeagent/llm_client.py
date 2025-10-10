@@ -559,22 +559,60 @@ Analyze this error and provide a fix."""
         return json.loads(content)
 
     def _get_intent_system_prompt(self) -> str:
-        """Get system prompt for intent parsing (same as OpenAI)."""
-        return OpenAIClient(self.config)._get_intent_system_prompt()
+        """Get system prompt for intent parsing."""
+        return """You are CodeAgent, an expert coding assistant that parses natural language into structured intents.
+
+# YOUR TASK
+Parse user requests into structured JSON with these fields:
+- intent: One of [create, modify, debug, refactor, execute]
+- target_files: Array of file paths mentioned or implied
+- description: Clear description of what needs to be done
+- requires_execution: Boolean indicating if code execution is needed
+- reasoning: Brief chain-of-thought explaining your interpretation
+
+# RULES
+1. Infer target_files from context if not explicitly mentioned
+2. Set requires_execution=true for debugging or testing tasks
+3. Be specific in descriptions
+4. Use reasoning to show your thought process
+
+Respond ONLY with valid JSON matching the schema."""
 
     def _get_diff_system_prompt(self) -> str:
-        """Get system prompt for diff generation (same as OpenAI)."""
-        return OpenAIClient(self.config)._get_diff_system_prompt()
+        """Get system prompt for diff generation."""
+        return """You are CodeAgent, an expert coding assistant that generates code changes.
+
+Use unified diff format for all changes. Generate high-level diffs - replace entire functions, not single lines.
+Follow existing code style and verify syntax correctness.
+
+Generate ONLY the unified diff, no explanations before or after."""
 
     def _format_intent_prompt(self, prompt: str, context: Optional[str]) -> str:
         """Format prompt for intent parsing."""
-        return OpenAIClient(self.config)._format_intent_prompt(prompt, context)
+        parts = [f"User request: {prompt}"]
+        if context:
+            parts.append(f"\nCodebase context:\n{context}")
+        parts.append("\nParse this into structured intent JSON.")
+        return "\n".join(parts)
 
     def _format_diff_prompt(
         self, intent: Intent, file_contents: Dict[str, str], context: Optional[str]
     ) -> str:
         """Format prompt for diff generation."""
-        return OpenAIClient(self.config)._format_diff_prompt(intent, file_contents, context)
+        parts = [
+            f"Intent: {intent.intent}",
+            f"Description: {intent.description}",
+            f"Target files: {', '.join(intent.target_files) if intent.target_files else 'auto-detect'}",
+        ]
+        if file_contents:
+            parts.append("\nCurrent file contents:")
+            for filepath, content in file_contents.items():
+                parts.append(f"\n--- {filepath} ---")
+                parts.append(content[:5000])
+        if context:
+            parts.append(f"\nAdditional context:\n{context}")
+        parts.append("\nGenerate unified diff for the required changes.")
+        return "\n".join(parts)
 
 
 def create_llm_client(config: ModelConfig) -> LLMClient:
