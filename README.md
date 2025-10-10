@@ -23,19 +23,23 @@ pip install -e .
 ### Setup API Keys
 
 ```bash
-# 🎉 FREE OPTION: No API key needed!
-# Grok via Puter.js works immediately with zero setup
-# Just use: agent --model grok-4 "your task"
+# 🎉 FREE OPTIONS: No API keys needed!
+# Access GPT-4, Claude 3, Llama 3, Grok, and more - completely FREE!
 
-# Or use paid providers:
+agent --model free-gpt-4 "your task"           # FREE GPT-4!
+agent --model free-claude-3-opus "your task"   # FREE Claude!
+agent --model free-llama-3-70b "your task"     # FREE Llama!
+agent --model grok-4 "your task"               # FREE Grok!
+
+# Or use paid providers (optional):
 
 # DeepSeek (cost-effective)
 export DEEPSEEK_API_KEY="sk-..."
 
-# OpenAI
+# OpenAI (paid)
 export OPENAI_API_KEY="sk-..."
 
-# Anthropic
+# Anthropic (paid)
 export ANTHROPIC_API_KEY="sk-ant-..."
 
 # E2B for sandboxed execution (optional)
@@ -54,10 +58,15 @@ agent "add JWT auth to the API"
 # Debug issues
 agent "debug why tests are failing"
 
-# Choose specific model
-agent --model grok-4 "refactor database queries"  # FREE!
-agent --model deepseek-chat "optimize this algorithm"
-agent --model gpt-4 "complex refactoring"
+# Choose specific FREE model (no API key needed!)
+agent --model free-gpt-4 "refactor database queries"        # FREE GPT-4!
+agent --model free-claude-3-opus "analyze this codebase"    # FREE Claude!
+agent --model free-llama-3-70b "optimize this algorithm"    # FREE Llama!
+agent --model grok-4 "explain this in a fun way"            # FREE Grok!
+
+# Or use paid models (requires API keys)
+agent --model deepseek-chat "task"  # Cheap
+agent --model gpt-4 "task"          # Premium
 
 # Skip confirmations (trust mode)
 agent --yolo "add logging to all functions"
