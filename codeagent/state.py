@@ -23,11 +23,17 @@ class StateManager:
             db_path: Path to SQLite database (default: ~/.codeagent/state.db)
         """
         if db_path is None:
-            config_dir = Path.home() / ".codeagent"
-            config_dir.mkdir(exist_ok=True)
-            db_path = str(config_dir / "state.db")
+            env_db = os.getenv("CODEAGENT_STATE_DB")
+            if env_db:
+                db_path = env_db
+            else:
+                config_dir = Path.home() / ".codeagent"
+                config_dir.mkdir(exist_ok=True)
+                db_path = str(config_dir / "state.db")
 
         self.db_path = db_path
+        db_parent = Path(db_path).parent
+        db_parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(db_path)
         self.conn.row_factory = sqlite3.Row  # Enable column access by name
 
@@ -524,6 +530,81 @@ class StateManager:
             )
 
         return conversations
+
+    def get_session(self, session_id: str) -> Optional[dict]:
+        """
+        Get session by ID.
+
+        Args:
+            session_id: Session ID
+
+        Returns:
+            Session dict or None if not found
+        """
+        cursor = self.conn.cursor()
+
+        cursor.execute(
+            """
+            SELECT id, created_at, last_active, metadata
+            FROM sessions
+            WHERE id = ?
+        """,
+            (session_id,),
+        )
+
+        row = cursor.fetchone()
+        if not row:
+            return None
+
+        return {
+            "id": row["id"],
+            "created_at": datetime.fromisoformat(row["created_at"]),
+            "last_active": datetime.fromisoformat(row["last_active"]),
+            "metadata": json.loads(row["metadata"]) if row["metadata"] else {},
+        }
+
+    def get_all_sessions(self, limit: int = 50) -> List[dict]:
+        """
+        Get all sessions ordered by last activity.
+
+        Args:
+            limit: Maximum number of sessions to return
+
+        Returns:
+            List of session dicts with conversation counts
+        """
+        cursor = self.conn.cursor()
+
+        cursor.execute(
+            """
+            SELECT
+                s.id,
+                s.created_at,
+                s.last_active,
+                s.metadata,
+                COUNT(c.id) as conversation_count
+            FROM sessions s
+            LEFT JOIN conversations c ON s.id = c.session_id
+            GROUP BY s.id
+            ORDER BY s.last_active DESC
+            LIMIT ?
+        """,
+            (limit,),
+        )
+
+        sessions = []
+        for row in cursor.fetchall():
+            sessions.append(
+                {
+                    "id": row["id"],
+                    "created_at": datetime.fromisoformat(row["created_at"]),
+                    "last_active": datetime.fromisoformat(row["last_active"]),
+                    "metadata": json.loads(row["metadata"]) if row["metadata"] else {},
+                    "conversation_count": row["conversation_count"],
+                }
+            )
+
+        return sessions
 
     def get_stats(self) -> dict:
         """

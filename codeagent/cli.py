@@ -53,13 +53,19 @@ console = Console()
     help="Workspace directory path",
 )
 @click.option(
+    "--session",
+    "-s",
+    type=str,
+    help="Session ID to resume or create (e.g., 'feature-auth' or session UUID)",
+)
+@click.option(
     "--mock-sandbox",
     is_flag=True,
     hidden=True,
     help="Use mock sandbox for testing",
 )
 @click.pass_context
-def main(ctx, prompt, model, yolo, workspace, mock_sandbox):
+def main(ctx, prompt, model, yolo, workspace, session, mock_sandbox):
     """
     CodeAgent - AI-powered terminal coding assistant.
 
@@ -67,6 +73,7 @@ def main(ctx, prompt, model, yolo, workspace, mock_sandbox):
         agent "add error handling to login.py"
         agent --model claude-3-sonnet "refactor database queries"
         agent --yolo "add logging to all functions"
+        agent --session feature-auth "continue working on auth"
     """
     # If no command and no prompt, show help
     if ctx.invoked_subcommand is None and not prompt:
@@ -79,11 +86,12 @@ def main(ctx, prompt, model, yolo, workspace, mock_sandbox):
             # Determine model config
             config = _get_config_from_options(model, workspace)
 
-            # Create agent
+            # Create agent with session support
             agent = CodeAgent(
                 config=config,
                 workspace_path=workspace,
                 use_mock_sandbox=mock_sandbox,
+                session_id=session,
             )
 
             # Process request
@@ -419,6 +427,57 @@ def status(workspace):
                 console.print("\n[dim]Untracked files:[/dim]")
                 for file in status["untracked"]:
                     console.print(f"  • {file}")
+
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        sys.exit(1)
+
+
+@main.command()
+@click.option(
+    "--limit",
+    "-n",
+    type=int,
+    default=20,
+    help="Number of sessions to show",
+)
+def sessions(limit):
+    """
+    List all sessions.
+
+    Examples:
+        agent sessions
+        agent sessions --limit 50
+    """
+    try:
+        state_manager = StateManager()
+        sessions = state_manager.get_all_sessions(limit)
+
+        if not sessions:
+            console.print("[yellow]No sessions found[/yellow]")
+            return
+
+        table = Table(title="Sessions", show_header=True)
+        table.add_column("Session ID", style="cyan")
+        table.add_column("Conversations", style="green")
+        table.add_column("Created", style="dim")
+        table.add_column("Last Active", style="yellow")
+
+        for session in sessions:
+            # Truncate long UUIDs for better display
+            session_id = session["id"]
+            if len(session_id) > 36:
+                session_id = session_id[:8] + "..."
+
+            table.add_row(
+                session_id,
+                str(session["conversation_count"]),
+                session["created_at"].strftime("%Y-%m-%d %H:%M"),
+                session["last_active"].strftime("%Y-%m-%d %H:%M"),
+            )
+
+        console.print(table)
+        console.print("\n[dim]💡 Resume a session with: agent --session <session-id> \"your prompt\"[/dim]")
 
     except Exception as e:
         console.print(f"[red]Error: {e}[/red]")

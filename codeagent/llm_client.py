@@ -1,17 +1,24 @@
 """LLM client abstraction supporting FREE Puter API via putergenai."""
 
+import getpass
 import json
 import os
+import re
+import sys
 import requests
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
 
 from anthropic import Anthropic
 from openai import OpenAI
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from putergenai import PuterClient as PuterGenAIClient
 
 from codeagent.models import Intent, ModelConfig, ModelProvider
+
+
+class JSONExtractionError(ValueError):
+    """Raised when an LLM response cannot be parsed into the expected JSON structure."""
 
 
 class LLMClient(ABC):
@@ -25,6 +32,114 @@ class LLMClient(ABC):
             config: Model configuration
         """
         self.config = config
+
+    @classmethod
+    def _parse_json_response(cls, raw: str, context: str) -> Any:
+        """
+        Extract and parse the first JSON payload from a language model response.
+
+        Args:
+            raw: Original response text from the LLM
+            context: Description used for error reporting
+
+        Returns:
+            Parsed JSON data (dict/list)
+
+        Raises:
+            JSONExtractionError: If no valid JSON payload can be extracted
+        """
+        candidates = cls._collect_json_candidates(raw)
+        if not candidates:
+            raise JSONExtractionError(
+                f"{context}: no JSON object found. Response excerpt: {cls._preview_text(raw)}"
+            )
+
+        errors: List[str] = []
+        for candidate in candidates:
+            try:
+                return json.loads(candidate)
+            except json.JSONDecodeError as exc:
+                errors.append(f"{exc.msg} at position {exc.pos}")
+
+        detail = "; ".join(errors[:3])
+
+        raise JSONExtractionError(
+            f"{context}: failed to parse JSON ({detail}). Response excerpt: {cls._preview_text(raw)}"
+        )
+
+    @staticmethod
+    def _collect_json_candidates(text: str) -> List[str]:
+        """Return candidate JSON snippets ordered by likelihood."""
+        candidates: List[str] = []
+
+        if not text:
+            return candidates
+
+        # Prefer fenced code blocks first
+        for match in re.finditer(r"```(?:json)?\s*([\s\S]*?)```", text, flags=re.IGNORECASE):
+            snippet = match.group(1).strip()
+            if snippet:
+                candidates.append(snippet)
+
+        trimmed = text.strip()
+        if trimmed:
+            # Try balanced braces/brackets in trimmed text
+            for opener, closer in (("{", "}"), ("[", "]")):
+                snippet = LLMClient._extract_balanced_segment(trimmed, opener, closer)
+                if snippet:
+                    candidates.append(snippet)
+
+            candidates.append(trimmed)
+
+        # Dedupe while preserving order
+        unique_candidates: List[str] = []
+        seen: set[str] = set()
+        for candidate in candidates:
+            key = candidate.strip()
+            if key and key not in seen:
+                unique_candidates.append(key)
+                seen.add(key)
+
+        return unique_candidates
+
+    @staticmethod
+    def _extract_balanced_segment(text: str, opener: str, closer: str) -> Optional[str]:
+        """Extract the first balanced segment enclosed by opener/closer."""
+        start = text.find(opener)
+        while start != -1:
+            depth = 0
+            in_string = False
+            escape = False
+            for index in range(start, len(text)):
+                char = text[index]
+                if in_string:
+                    if escape:
+                        escape = False
+                    elif char == "\\":
+                        escape = True
+                    elif char == '"':
+                        in_string = False
+                else:
+                    if char == '"':
+                        in_string = True
+                    elif char == opener:
+                        depth += 1
+                    elif char == closer:
+                        depth -= 1
+                        if depth == 0:
+                            return text[start : index + 1].strip()
+            start = text.find(opener, start + 1)
+        return None
+
+    @staticmethod
+    def _preview_text(text: str, length: int = 200) -> str:
+        """Return a single-line preview of text trimmed to the given length."""
+        if not text:
+            return ""
+        single_line = " ".join(text.split())
+        if len(single_line) <= length:
+            return single_line
+        return f"{single_line[:length]}..."
 
     @abstractmethod
     def generate_intent(self, prompt: str, context: Optional[str] = None) -> Intent:
@@ -116,19 +231,21 @@ class OpenAIClient(LLMClient):
             max_tokens=1000
         )
 
-        # Extract JSON from response
-        content = response.strip()
+        raw_response = response.strip()
+        intent_payload = self._parse_json_response(
+            raw_response, "Intent parsing response (Puter/OpenAI)"
+        )
         try:
-            intent_data = json.loads(content)
-        except json.JSONDecodeError:
-            # Try to extract JSON from markdown code blocks
-            if "```json" in content:
-                content = content.split("```json")[1].split("```")[0].strip()
-            elif "```" in content:
-                content = content.split("```")[1].split("```")[0].strip()
-            intent_data = json.loads(content)
-
-        return Intent(**intent_data)
+            return Intent(**intent_payload)
+        except ValidationError as exc:
+            details = "; ".join(
+                f"{'.'.join(str(part) for part in err.get('loc', [])) or '<root>'}: {err.get('msg')}"
+                for err in exc.errors()
+            )
+            raise JSONExtractionError(
+                f"Intent response failed validation ({details}). "
+                f"Response excerpt: {self._preview_text(raw_response)}"
+            ) from exc
 
     def generate_diff(
         self,
@@ -178,17 +295,26 @@ Analyze this error and provide a fix in JSON format."""
             max_tokens=2000
         )
 
-        # Extract JSON from response
-        content = response.strip()
-        try:
-            return json.loads(content)
-        except json.JSONDecodeError:
-            # Try to extract JSON from markdown code blocks
-            if "```json" in content:
-                content = content.split("```json")[1].split("```")[0].strip()
-            elif "```" in content:
-                content = content.split("```")[1].split("```")[0].strip()
-            return json.loads(content)
+        raw_response = response.strip()
+        payload = self._parse_json_response(
+            raw_response, "Error analysis response (Puter/OpenAI)"
+        )
+
+        if not isinstance(payload, dict):
+            raise JSONExtractionError(
+                "Error analysis response must be a JSON object. "
+                f"Response excerpt: {self._preview_text(raw_response)}"
+            )
+
+        required_fields = {"root_cause", "explanation", "suggested_fix"}
+        missing = [field for field in required_fields if field not in payload]
+        if missing:
+            raise JSONExtractionError(
+                f"Error analysis JSON missing field(s): {', '.join(missing)}. "
+                f"Response excerpt: {self._preview_text(raw_response)}"
+            )
+
+        return payload
 
     def _get_intent_system_prompt(self) -> str:
         """Get system prompt for intent parsing."""
@@ -400,10 +526,21 @@ class AnthropicClient(LLMClient):
             messages=[{"role": "user", "content": self._format_intent_prompt(prompt, context)}],
         )
 
-        content = message.content[0].text
-        # Extract JSON from response (Claude sometimes adds explanation)
-        json_match = json.loads(self._extract_json(content))
-        return Intent(**json_match)
+        content = (message.content[0].text or "").strip()
+        intent_payload = self._parse_json_response(
+            content, "Intent parsing response (Anthropic)"
+        )
+        try:
+            return Intent(**intent_payload)
+        except ValidationError as exc:
+            details = "; ".join(
+                f"{'.'.join(str(part) for part in err.get('loc', [])) or '<root>'}: {err.get('msg')}"
+                for err in exc.errors()
+            )
+            raise JSONExtractionError(
+                f"Intent response failed validation ({details}). "
+                f"Response excerpt: {self._preview_text(content)}"
+            ) from exc
 
     def generate_diff(
         self,
@@ -455,8 +592,26 @@ Analyze this error and provide a fix in JSON format."""
             messages=[{"role": "user", "content": user_prompt}],
         )
 
-        content = message.content[0].text
-        return json.loads(self._extract_json(content))
+        content = (message.content[0].text or "").strip()
+        payload = self._parse_json_response(
+            content, "Error analysis response (Anthropic)"
+        )
+
+        if not isinstance(payload, dict):
+            raise JSONExtractionError(
+                "Error analysis response must be a JSON object. "
+                f"Response excerpt: {self._preview_text(content)}"
+            )
+
+        required_fields = {"root_cause", "explanation", "suggested_fix"}
+        missing = [field for field in required_fields if field not in payload]
+        if missing:
+            raise JSONExtractionError(
+                f"Error analysis JSON missing field(s): {', '.join(missing)}. "
+                f"Response excerpt: {self._preview_text(content)}"
+            )
+
+        return payload
 
     def _get_intent_system_prompt(self) -> str:
         """Get system prompt for intent parsing (same as OpenAI)."""
@@ -475,20 +630,6 @@ Analyze this error and provide a fix in JSON format."""
     ) -> str:
         """Format prompt for diff generation."""
         return OpenAIClient(self.config)._format_diff_prompt(intent, file_contents, context)
-
-    def _extract_json(self, text: str) -> str:
-        """Extract JSON from text that may contain explanations."""
-        # Try to find JSON object in the text
-        import re
-
-        json_pattern = r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}"
-        matches = re.findall(json_pattern, text, re.DOTALL)
-
-        if matches:
-            return matches[0]
-
-        return text
-
 
 class DeepSeekClient(LLMClient):
     """DeepSeek LLM client implementation (OpenAI-compatible API)."""
@@ -673,66 +814,56 @@ Generate ONLY the unified diff, no explanations before or after."""
 class PuterClient(LLMClient):
     """Puter's FREE AI API client using putergenai - Login with your Puter account!"""
 
-    PUTER_CREDS_FILE = os.path.expanduser("~/.puter_credentials")
+    TOKEN_ENV_VAR = "PUTER_API_TOKEN"
+    _session_token: Optional[str] = None
 
     def __init__(self, config: ModelConfig):
         """Initialize Puter client using putergenai."""
         super().__init__(config)
-        self.client = PuterGenAIClient()
+        token = os.getenv(self.TOKEN_ENV_VAR) or PuterClient._session_token
+        self.client = PuterGenAIClient(token=token)
+        if token:
+            PuterClient._session_token = token
         self._ensure_authenticated()
 
     def _ensure_authenticated(self):
-        """Ensure client is authenticated with Puter."""
-        # Check if already has token
+        """Ensure client is authenticated with Puter without persisting credentials."""
+        # If we already have a token (env or cached for this process), we're done
         if self.client.token:
+            PuterClient._session_token = self.client.token
             return
 
-        # Try to load saved credentials
-        username, password = self._load_credentials()
-        
-        if username and password:
-            try:
-                self.client.login(username, password)
-                return
-            except Exception as e:
-                print(f"⚠️  Saved credentials failed: {e}")
+        # If running in a non-interactive environment, require an access token
+        if not self._is_interactive():
+            raise RuntimeError(
+                "Puter authentication requires an access token when running non-interactively. "
+                f"Set the {self.TOKEN_ENV_VAR} environment variable with a session token obtained "
+                "from Puter (Login -> copy token) or run CodeAgent in an interactive terminal."
+            )
 
-        # Need to login
+        # Interactive login flow (credentials stay in-memory only)
         print("\n🔐 Puter Login Required")
         print("Please login with your Puter account (Arnob0000 / arnobrizwan23@gmail.com)")
-        
+
         username = input("Username: ").strip()
-        password = input("Password: ").strip()
-        
+        password = getpass.getpass("Password: ")
+
         try:
-            self.client.login(username, password)
-            # Save credentials for future use
-            self._save_credentials(username, password)
-            print("✅ Logged in successfully!\n")
+            token = self.client.login(username, password)
+            PuterClient._session_token = token
+            os.environ[self.TOKEN_ENV_VAR] = token
+            print(
+                "✅ Logged in successfully!\n"
+                f"Tip: store this session token securely (e.g., export {self.TOKEN_ENV_VAR}=<token>) "
+                "for future runs instead of saving your password.\n"
+            )
         except Exception as e:
             raise ValueError(f"Failed to login to Puter: {e}")
 
-    def _load_credentials(self) -> tuple[Optional[str], Optional[str]]:
-        """Load saved Puter credentials."""
-        try:
-            if os.path.exists(self.PUTER_CREDS_FILE):
-                with open(self.PUTER_CREDS_FILE, 'r') as f:
-                    data = json.load(f)
-                    return data.get("username"), data.get("password")
-        except Exception:
-            pass
-        return None, None
-
-    def _save_credentials(self, username: str, password: str):
-        """Save Puter credentials for future use."""
-        try:
-            data = {"username": username, "password": password}
-            with open(self.PUTER_CREDS_FILE, 'w') as f:
-                json.dump(data, f, indent=2)
-            # Set restrictive permissions
-            os.chmod(self.PUTER_CREDS_FILE, 0o600)
-        except Exception:
-            pass  # Non-critical failure
+    @staticmethod
+    def _is_interactive() -> bool:
+        """Detect whether stdin is attached to an interactive TTY."""
+        return sys.stdin is not None and sys.stdin.isatty()
 
     def generate_intent(self, prompt: str, context: Optional[str] = None) -> Intent:
         """Parse natural language into structured intent using Grok via Puter."""
@@ -748,19 +879,21 @@ class PuterClient(LLMClient):
             max_tokens=1000
         )
 
-        # Extract JSON from response
-        content = response.strip()
+        raw_response = response.strip()
+        intent_payload = self._parse_json_response(
+            raw_response, "Intent parsing response (Puter)"
+        )
         try:
-            intent_data = json.loads(content)
-        except json.JSONDecodeError:
-            # Try to extract JSON from markdown code blocks
-            if "```json" in content:
-                content = content.split("```json")[1].split("```")[0].strip()
-            elif "```" in content:
-                content = content.split("```")[1].split("```")[0].strip()
-            intent_data = json.loads(content)
-
-        return Intent(**intent_data)
+            return Intent(**intent_payload)
+        except ValidationError as exc:
+            details = "; ".join(
+                f"{'.'.join(str(part) for part in err.get('loc', [])) or '<root>'}: {err.get('msg')}"
+                for err in exc.errors()
+            )
+            raise JSONExtractionError(
+                f"Intent response failed validation ({details}). "
+                f"Response excerpt: {self._preview_text(raw_response)}"
+            ) from exc
 
     def generate_diff(
         self,
@@ -810,17 +943,26 @@ Analyze this error and provide a fix in JSON format."""
             max_tokens=2000
         )
 
-        # Extract JSON from response
-        content = response.strip()
-        try:
-            return json.loads(content)
-        except json.JSONDecodeError:
-            # Try to extract JSON from markdown code blocks
-            if "```json" in content:
-                content = content.split("```json")[1].split("```")[0].strip()
-            elif "```" in content:
-                content = content.split("```")[1].split("```")[0].strip()
-            return json.loads(content)
+        raw_response = response.strip()
+        payload = self._parse_json_response(
+            raw_response, "Error analysis response (Puter)"
+        )
+
+        if not isinstance(payload, dict):
+            raise JSONExtractionError(
+                "Error analysis response must be a JSON object. "
+                f"Response excerpt: {self._preview_text(raw_response)}"
+            )
+
+        required_fields = {"root_cause", "explanation", "suggested_fix"}
+        missing = [field for field in required_fields if field not in payload]
+        if missing:
+            raise JSONExtractionError(
+                f"Error analysis JSON missing field(s): {', '.join(missing)}. "
+                f"Response excerpt: {self._preview_text(raw_response)}"
+            )
+
+        return payload
 
     def _call_puter_api(
         self,

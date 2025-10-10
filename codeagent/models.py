@@ -5,7 +5,7 @@ Data models for CodeAgent using Pydantic for validation.
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -59,6 +59,8 @@ class ExecutionResult:
     duration_ms: int
     error: Optional[str] = None
     sandbox_id: Optional[str] = None
+    warnings: Optional[List[str]] = None
+    resource_usage: Optional[Dict[str, float]] = None
 
 
 @dataclass

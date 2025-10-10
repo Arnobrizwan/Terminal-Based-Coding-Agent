@@ -15,7 +15,7 @@ from rich.table import Table
 
 from codeagent.diff_manager import DiffManager
 from codeagent.git_ops import GitManager
-from codeagent.guardrails import GuardrailViolation, InputGuardrails, OutputGuardrails
+from codeagent.guardrails import GuardrailViolation, InputGuardrails, OutputGuardrails, validate_file_size
 from codeagent.llm_client import LLMClient, create_llm_client
 from codeagent.models import (
     AgentConfig,
@@ -39,6 +39,7 @@ class CodeAgent:
         config: Optional[AgentConfig] = None,
         workspace_path: str = ".",
         use_mock_sandbox: bool = False,
+        session_id: Optional[str] = None,
     ):
         """
         Initialize CodeAgent.
@@ -47,13 +48,15 @@ class CodeAgent:
             config: Agent configuration (uses defaults if None)
             workspace_path: Path to workspace directory
             use_mock_sandbox: Use mock sandbox for testing (no E2B API key needed)
+            session_id: Optional session ID to resume. If None, creates new session.
         """
         # Set default config if not provided
+        self.workspace_path = os.path.abspath(workspace_path)
+
         if config is None:
             config = self._get_default_config()
 
         self.config = config
-        self.workspace_path = os.path.abspath(workspace_path)
 
         # Initialize components
         self.llm_client = create_llm_client(config.model)
@@ -79,9 +82,28 @@ class CodeAgent:
                 )
                 self.sandbox_manager = None
 
-        # Session management
-        self.session_id = str(uuid.uuid4())
-        self.state_manager.create_session(self.session_id)
+        # Session management - resume or create new
+        if session_id:
+            # Try to resume existing session
+            existing_session = self.state_manager.get_session(session_id)
+            if existing_session:
+                self.session_id = session_id
+                self.state_manager.update_session_activity(session_id)
+                console.print(f"[cyan]📋 Resumed session: {session_id}[/cyan]")
+
+                # Display session context
+                conversations = self.state_manager.get_session_conversations(session_id)
+                if conversations:
+                    console.print(f"[dim]  → {len(conversations)} previous conversation(s) in this session[/dim]")
+            else:
+                # Create new session with custom ID
+                self.session_id = session_id
+                self.state_manager.create_session(session_id, metadata={"custom": True})
+                console.print(f"[cyan]📋 Created new session: {session_id}[/cyan]")
+        else:
+            # Create new session with UUID
+            self.session_id = str(uuid.uuid4())
+            self.state_manager.create_session(self.session_id)
 
     def _get_default_config(self) -> AgentConfig:
         """Get default agent configuration."""
@@ -208,9 +230,9 @@ class CodeAgent:
                 if not self._confirm_execution():
                     console.print("[yellow]Execution skipped by user[/yellow]")
                 else:
-                    execution_result = self._execute_code(modified_files)
+                    execution_result = self._execute_code(modified_files, intent)
             else:
-                execution_result = self._execute_code(modified_files)
+                execution_result = self._execute_code(modified_files, intent)
 
         # Step 9: Save to state
         self.state_manager.save_conversation(
@@ -310,10 +332,10 @@ class CodeAgent:
 
     def _get_repository_context(self) -> str:
         """
-        Get repository context for LLM.
+        Get repository context for LLM, including session history for context continuity.
 
         Returns:
-            Context string with file tree and structure
+            Context string with file tree, structure, and session history
         """
         context_parts = []
 
@@ -335,6 +357,15 @@ class CodeAgent:
 
         except Exception:
             pass
+
+        # Add session history for context continuity
+        conversations = self.state_manager.get_session_conversations(self.session_id)
+        if conversations:
+            context_parts.append("\n\nSession History (for context continuity):")
+            # Include last 3 conversations for context
+            for conv in conversations[-3:]:
+                context_parts.append(f"  - [{conv['timestamp'].strftime('%H:%M')}] {conv['prompt'][:100]}")
+                context_parts.append(f"    → Intent: {conv['intent']}")
 
         return "\n".join(context_parts) if context_parts else "Empty repository"
 
@@ -409,49 +440,181 @@ class CodeAgent:
         response = console.input("\n[bold yellow]Run code in sandbox? [y/n]:[/bold yellow] ")
         return response.lower() in ["y", "yes"]
 
-    def _execute_code(self, files: List[str]) -> ExecutionResult:
+    def _detect_entry_point(self, files: List[str], file_contents: Dict[str, str], intent: Optional[Intent] = None) -> Optional[str]:
         """
-        Execute code in sandbox.
+        Intelligently detect the entry point file for execution.
 
         Args:
             files: List of modified files
+            file_contents: Dictionary mapping filepath to content
+            intent: Optional intent object for context
+
+        Returns:
+            Entry point filepath or None if can't determine
+        """
+        python_files = [f for f in files if f.endswith(".py")]
+
+        if not python_files:
+            return None
+
+        if len(python_files) == 1:
+            return python_files[0]
+
+        # Score each file based on entry point indicators
+        scores = {}
+
+        for filepath in python_files:
+            score = 0
+            content = file_contents.get(filepath, "")
+
+            # Check for __main__ block (strong indicator)
+            if 'if __name__ == "__main__"' in content or "if __name__ == '__main__'" in content:
+                score += 100
+
+            # Check for common entry point names
+            filename = os.path.basename(filepath)
+            if filename in ["main.py", "app.py", "run.py", "cli.py", "server.py", "__main__.py"]:
+                score += 50
+
+            # Check for script-like patterns (imports at top, immediate execution)
+            lines = content.split("\n")
+            non_empty_lines = [l.strip() for l in lines if l.strip() and not l.strip().startswith("#")]
+
+            if non_empty_lines:
+                # Check if file has imports followed by immediate code (not just definitions)
+                has_imports = any(l.startswith(("import ", "from ")) for l in non_empty_lines[:10])
+                has_immediate_code = False
+
+                for line in non_empty_lines:
+                    # Skip imports, class/function definitions, docstrings
+                    if line.startswith(("import ", "from ", "def ", "class ", '"""', "'''")):
+                        continue
+                    if line.startswith(("@", "#")):
+                        continue
+                    # Found immediate executable code
+                    has_immediate_code = True
+                    break
+
+                if has_imports and has_immediate_code:
+                    score += 30
+
+            # Check for function calls that suggest entry point
+            if any(pattern in content for pattern in ["argparse", "click", "sys.argv", ".run(", "app.run"]):
+                score += 20
+
+            # Check intent description for file mentions
+            if intent and intent.description:
+                if filepath in intent.description or filename in intent.description:
+                    score += 40
+
+            scores[filepath] = score
+
+        # Get files with highest scores
+        max_score = max(scores.values())
+        top_files = [f for f, s in scores.items() if s == max_score]
+
+        # If we have a clear winner (score > 0), return it
+        if len(top_files) == 1 and max_score > 0:
+            return top_files[0]
+
+        # If multiple files have same score or no clear indicators, ask user
+        return None
+
+    def _prompt_entry_point_selection(self, candidates: List[str]) -> Optional[str]:
+        """
+        Prompt user to select entry point from candidates.
+
+        Args:
+            candidates: List of candidate files
+
+        Returns:
+            Selected filepath or None if cancelled
+        """
+        console.print("\n[yellow]⚠ Multiple potential entry points detected:[/yellow]")
+
+        for i, filepath in enumerate(candidates, 1):
+            console.print(f"  {i}. {filepath}")
+
+        console.print(f"  0. Cancel execution")
+
+        response = console.input("\n[bold yellow]Select entry point (0-{}):[/bold yellow] ".format(len(candidates)))
+
+        try:
+            choice = int(response)
+            if choice == 0:
+                return None
+            if 1 <= choice <= len(candidates):
+                return candidates[choice - 1]
+        except ValueError:
+            pass
+
+        console.print("[red]Invalid selection[/red]")
+        return None
+
+    def _execute_code(self, files: List[str], intent: Optional[Intent] = None) -> ExecutionResult:
+        """
+        Execute code in sandbox with intelligent entry point detection.
+
+        Args:
+            files: List of modified files
+            intent: Optional intent object for context-aware detection
 
         Returns:
             ExecutionResult
         """
+        # Read file contents first
+        file_contents = {}
+        for filepath in files:
+            full_path = os.path.join(self.workspace_path, filepath)
+            if os.path.exists(full_path):
+                try:
+                    with open(full_path, "r", encoding="utf-8") as f:
+                        file_contents[filepath] = f.read()
+                except Exception as e:
+                    console.print(f"[yellow]⚠ Could not read {filepath}: {e}[/yellow]")
+
+        # Detect entry point intelligently
+        entry_point = self._detect_entry_point(files, file_contents, intent)
+
+        # If no clear entry point, prompt user
+        if entry_point is None:
+            python_files = [f for f in files if f.endswith(".py")]
+
+            if not python_files:
+                return ExecutionResult(
+                    output="No Python files to execute",
+                    exit_code=0,
+                    duration_ms=0,
+                )
+
+            if len(python_files) > 1:
+                entry_point = self._prompt_entry_point_selection(python_files)
+                if entry_point is None:
+                    console.print("[yellow]Execution cancelled[/yellow]")
+                    return ExecutionResult(
+                        output="Execution cancelled by user",
+                        exit_code=0,
+                        duration_ms=0,
+                    )
+            else:
+                entry_point = python_files[0]
+
+        console.print(f"[cyan]▶ Executing: {entry_point}[/cyan]")
+
         with Progress(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),
             console=console,
         ) as progress:
-            progress.add_task("Executing in sandbox...", total=None)
+            progress.add_task("Running in sandbox...", total=None)
 
-            # Read file contents
-            file_contents = {}
-            for filepath in files:
-                full_path = os.path.join(self.workspace_path, filepath)
-                if os.path.exists(full_path):
-                    with open(full_path, "r", encoding="utf-8") as f:
-                        file_contents[filepath] = f.read()
+            code = file_contents[entry_point]
 
-            # Execute main file (first Python file)
-            python_files = [f for f in files if f.endswith(".py")]
-
-            if python_files:
-                main_file = python_files[0]
-                code = file_contents[main_file]
-
-                result = self.sandbox_manager.execute_code(
-                    code=code,
-                    language="python",
-                    files=file_contents,
-                )
-            else:
-                result = ExecutionResult(
-                    output="No Python files to execute",
-                    exit_code=0,
-                    duration_ms=0,
-                )
+            result = self.sandbox_manager.execute_code(
+                code=code,
+                language="python",
+                files=file_contents,
+            )
 
         # Display result
         if result.exit_code == 0:
@@ -466,5 +629,19 @@ class CodeAgent:
         if result.error:
             console.print("\n[bold red]Error:[/bold red]")
             console.print(result.error)
+
+        if result.warnings:
+            console.print("\n[bold yellow]Sandbox Warnings:[/bold yellow]")
+            for warning in result.warnings:
+                console.print(f"[yellow]- {warning}[/yellow]")
+
+        if result.resource_usage:
+            console.print("\n[bold]Sandbox Resource Usage:[/bold]")
+            for key, value in result.resource_usage.items():
+                label = key.replace("_", " ").title()
+                if isinstance(value, (int, float)):
+                    console.print(f"{label}: {value:.2f}")
+                else:
+                    console.print(f"{label}: {value}")
 
         return result

@@ -41,7 +41,9 @@ agent "create a hello world function"
 # Username: [your Puter username]
 # Password: [your Puter password]
 
-# ✅ Credentials saved! No more logins needed!
+# The session token stays in-memory only.
+# To skip future prompts without saving your password, export the token securely:
+# export PUTER_API_TOKEN="<session-token>"
 ```
 
 ## 💡 Usage Examples

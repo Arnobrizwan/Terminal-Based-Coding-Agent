@@ -34,6 +34,8 @@ class TestCodeAgent:
     def agent(self, temp_workspace):
         """Create agent instance for testing."""
         # Use mock sandbox to avoid needing E2B API key
+        os.environ.setdefault("PUTER_API_TOKEN", "test-token")
+        os.environ["CODEAGENT_STATE_DB"] = os.path.join(temp_workspace, "state.db")
         return CodeAgent(workspace_path=temp_workspace, use_mock_sandbox=True)
 
     def test_agent_initialization(self, agent):
