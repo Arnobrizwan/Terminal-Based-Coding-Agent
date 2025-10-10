@@ -1,6 +1,4 @@
-"""
-LLM client abstraction supporting OpenAI, Anthropic, DeepSeek, and Grok.
-"""
+"""LLM client abstraction supporting OpenAI, Anthropic, and DeepSeek."""
 
 import json
 import os
@@ -80,7 +78,7 @@ class LLMClient(ABC):
 
 
 class OpenAIClient(LLMClient):
-    """OpenAI LLM client implementation."""
+    """OpenAI LLM client via Puter.js - NO API KEY NEEDED!"""
 
     INTENT_SCHEMA = {
         "type": "object",
@@ -99,35 +97,36 @@ class OpenAIClient(LLMClient):
     }
 
     def __init__(self, config: ModelConfig):
-        """Initialize OpenAI client."""
+        """Initialize OpenAI client via Puter - no API key needed!"""
         super().__init__(config)
-        api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key:
-            raise ValueError("OPENAI_API_KEY environment variable not set")
-        self.client = OpenAI(api_key=api_key)
+        # No API key needed - using Puter.js!
 
     def generate_intent(self, prompt: str, context: Optional[str] = None) -> Intent:
-        """Parse natural language into structured intent using JSON schema."""
+        """Parse natural language into structured intent via Puter."""
         system_prompt = self._get_intent_system_prompt()
+        user_prompt = self._format_intent_prompt(prompt, context)
 
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": self._format_intent_prompt(prompt, context)},
-        ]
-
-        response = self.client.chat.completions.create(
-            model=self.config.model_name,
-            messages=messages,
+        response = self._call_puter_api(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
             temperature=self.config.temperature,
-            max_tokens=1000,
-            response_format={"type": "json_object"},
+            max_tokens=1000
         )
 
-        content = response.choices[0].message.content
-        if not content:
-            raise ValueError("Empty response from OpenAI")
+        # Extract JSON from response
+        content = response.strip()
+        try:
+            intent_data = json.loads(content)
+        except json.JSONDecodeError:
+            # Try to extract JSON from markdown code blocks
+            if "```json" in content:
+                content = content.split("```json")[1].split("```")[0].strip()
+            elif "```" in content:
+                content = content.split("```")[1].split("```")[0].strip()
+            intent_data = json.loads(content)
 
-        intent_data = json.loads(content)
         return Intent(**intent_data)
 
     def generate_diff(
@@ -136,34 +135,25 @@ class OpenAIClient(LLMClient):
         file_contents: Dict[str, str],
         context: Optional[str] = None,
     ) -> str:
-        """Generate unified diff using GPT-4."""
+        """Generate unified diff via Puter."""
         system_prompt = self._get_diff_system_prompt()
+        user_prompt = self._format_diff_prompt(intent, file_contents, context)
 
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {
-                "role": "user",
-                "content": self._format_diff_prompt(intent, file_contents, context),
-            },
-        ]
-
-        response = self.client.chat.completions.create(
-            model=self.config.model_name,
-            messages=messages,
+        response = self._call_puter_api(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
             temperature=self.config.temperature,
-            max_tokens=self.config.max_tokens,
+            max_tokens=self.config.max_tokens
         )
 
-        content = response.choices[0].message.content
-        if not content:
-            raise ValueError("Empty response from OpenAI")
-
-        return content
+        return response
 
     def analyze_error(
         self, error: str, code: str, context: Optional[str] = None
     ) -> Dict[str, Any]:
-        """Analyze error and suggest fixes."""
+        """Analyze error and suggest fixes via Puter."""
         system_prompt = """You are an expert debugging assistant.
 Analyze errors, identify root causes, and suggest minimal fixes.
 Respond in JSON format with: root_cause, explanation, suggested_fix."""
@@ -176,26 +166,28 @@ Code:
 
 {f"Context: {context}" if context else ""}
 
-Analyze this error and provide a fix."""
+Analyze this error and provide a fix in JSON format."""
 
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ]
-
-        response = self.client.chat.completions.create(
-            model=self.config.model_name,
-            messages=messages,
+        response = self._call_puter_api(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
             temperature=self.config.temperature,
-            max_tokens=2000,
-            response_format={"type": "json_object"},
+            max_tokens=2000
         )
 
-        content = response.choices[0].message.content
-        if not content:
-            raise ValueError("Empty response from OpenAI")
-
-        return json.loads(content)
+        # Extract JSON from response
+        content = response.strip()
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError:
+            # Try to extract JSON from markdown code blocks
+            if "```json" in content:
+                content = content.split("```json")[1].split("```")[0].strip()
+            elif "```" in content:
+                content = content.split("```")[1].split("```")[0].strip()
+            return json.loads(content)
 
     def _get_intent_system_prompt(self) -> str:
         """Get system prompt for intent parsing."""
@@ -321,6 +313,67 @@ Generate ONLY the unified diff, no explanations before or after."""
         parts.append("\nGenerate unified diff for the required changes.")
 
         return "\n".join(parts)
+
+    def _call_puter_api(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float = 0.2,
+        max_tokens: int = 4096
+    ) -> str:
+        """Call Puter.js API."""
+        # Get the driver name from provider
+        driver_map = {
+            "puter-openai": "openai",
+            "puter-claude": "anthropic-claude",
+            "puter-llama": "meta-llama",
+            "puter-grok": "openrouter",
+            "puter-openrouter": "openrouter",
+            "puter-liquid": "liquid-ai",
+            "puter-kimi": "kimi-k2"
+        }
+
+        driver = driver_map.get(self.config.provider.value, "openrouter")
+
+        # Convert messages to Puter format
+        if len(messages) == 1:
+            prompt = messages[0]["content"]
+        else:
+            # Combine system and user messages
+            prompt = "\n\n".join([msg["content"] for msg in messages])
+
+        payload = {
+            "interface": "puter-chat-completion",
+            "driver": driver,
+            "method": "complete",
+            "args": {
+                "messages": [{"role": "user", "content": prompt}],
+                "model": self.config.model_name,
+                "temperature": temperature,
+                "max_tokens": max_tokens
+            }
+        }
+
+        try:
+            response = requests.post(
+                "https://api.puter.com/drivers/call",
+                json=payload,
+                headers={"Content-Type": "application/json"},
+                timeout=self.config.timeout
+            )
+            response.raise_for_status()
+
+            result = response.json()
+
+            # Extract message content from Puter response
+            if "message" in result and "content" in result["message"]:
+                return result["message"]["content"]
+            elif "choices" in result and len(result["choices"]) > 0:
+                return result["choices"][0]["message"]["content"]
+            else:
+                raise ValueError(f"Unexpected Puter API response format: {result}")
+
+        except requests.exceptions.RequestException as e:
+            raise ValueError(f"Puter API request failed: {e}")
 
 
 class AnthropicClient(LLMClient):
