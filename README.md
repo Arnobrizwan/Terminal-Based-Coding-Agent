@@ -24,10 +24,10 @@ pip install -e .
 
 ```bash
 # E2B Sandbox API Key (for safe code execution)
-export E2B_API_KEY="e2b_b266767831175c7d7dcf030c5e0cc21aa9fe0276"
+export E2B_API_KEY="your-e2b-api-key"
 
-# Add to your shell profile for persistence:
-echo 'export E2B_API_KEY="e2b_b266767831175c7d7dcf030c5e0cc21aa9fe0276"' >> ~/.zshrc
+# Add to your shell profile for persistence (optional):
+echo 'export E2B_API_KEY="your-e2b-api-key"' >> ~/.zshrc
 source ~/.zshrc
 ```
 
@@ -229,7 +229,7 @@ MIT License - See LICENSE file for details
 pip install -e .
 
 # Set E2B key
-export E2B_API_KEY="e2b_b266767831175c7d7dcf030c5e0cc21aa9fe0276"
+export E2B_API_KEY="your-e2b-api-key"
 
 # Start coding!
 agent "create a FastAPI hello world app"
