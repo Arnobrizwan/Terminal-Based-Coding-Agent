@@ -1,5 +1,7 @@
 # CodeAgent 🤖
 
+> **Prototype.** A portfolio project, not a deployed service. [![CI](https://github.com/Arnobrizwan/Terminal-Based-Coding-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Arnobrizwan/Terminal-Based-Coding-Agent/actions/workflows/ci.yml)
+
 A terminal coding agent. It plans file edits, shows a diff for approval, commits through Git with rollback, and can run code inside an E2B microVM. The default model provider is Puter.ai, which needs a Puter login instead of an API key.
 
 ## 🎉 Features
