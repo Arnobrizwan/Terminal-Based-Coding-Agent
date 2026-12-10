@@ -1,16 +1,16 @@
 # CodeAgent 🤖
 
-**FREE AI-powered terminal coding assistant** - No API keys needed!
+A terminal coding agent. It plans file edits, shows a diff for approval, commits through Git with rollback, and can run code inside an E2B microVM. The default model provider is Puter.ai, which needs a Puter login instead of an API key.
 
 ## 🎉 Features
 
-- **🆓 100% FREE** - Uses Puter.ai (login once, forever free!)
+- **🔑 No API key by default** - Uses Puter.ai after a one-time login
 - **🧠 Natural Language** - Describe what you want in plain English
 - **🔒 Sandboxed Execution** - Safe code execution using E2B Firecracker microVMs
 - **🔄 Git Integration** - Automatic commits, rollback, and history tracking
 - **🛡️ Security Guardrails** - Input validation, output sanitization, human-in-the-loop
 - **💾 Session Persistence** - Resume conversations and undo changes
-- **🎨 Beautiful UI** - Syntax highlighting, progress bars, rich formatting
+- **🎨 Terminal UI** - Syntax highlighting, progress bars and rich formatting
 
 ## 🚀 Quick Start
 
@@ -67,7 +67,7 @@ agent "refactor the database queries to use async/await"
 ### Model Selection
 
 ```bash
-# Use Puter (default - FREE!)
+# Use Puter (default)
 agent "your task"
 
 # Or specify Puter explicitly
@@ -167,7 +167,7 @@ agent history
 
 | Provider | Cost | Auth Method | Status |
 |----------|------|-------------|--------|
-| **Puter** | **FREE** ✨ | Login once | ✅ **Default** |
+| **Puter** | No API key | Login once | ✅ **Default** |
 | DeepSeek | $0.14/1M tokens | API Key | ✅ Optional |
 | OpenAI GPT-4 | $10/1M tokens | API Key | ✅ Optional |
 | Anthropic Claude | $3/1M tokens | API Key | ✅ Optional |
@@ -217,30 +217,18 @@ guardrail suite can alert collaborators consistently.
 5. **Apply** - Git commit with automatic rollback support
 6. **Execute** - Optional sandboxed execution in E2B microVM
 
-## 🎯 Why CodeAgent?
+## 🎯 Design choices
 
-### vs. GitHub Copilot
-- ✅ FREE (Puter) vs $10-20/month
-- ✅ Terminal-native vs IDE-dependent
-- ✅ Full file changes vs line suggestions
-- ✅ Git integration vs manual commits
-
-### vs. Cursor/Windsurf
-- ✅ FREE vs $20/month
-- ✅ CLI workflow vs GUI
-- ✅ Sandboxed execution vs local
-- ✅ Open source vs proprietary
-
-### vs. Aider
-- ✅ FREE Puter vs paid APIs
-- ✅ E2B sandboxing vs local execution
-- ✅ Security guardrails vs trust-based
+- Terminal-first: works over SSH and in any editor.
+- Whole-file changes are shown as diffs and need approval before they are written.
+- Every applied change is a Git commit, so it can be rolled back.
+- Code can run in an E2B microVM instead of on the host.
 
 ## 🤝 Contributing
 
 Contributions welcome! This project is built with:
 - **Python 3.11+**
-- **Puter.ai** - FREE AI API
+- **Puter.ai** - default model provider
 - **E2B** - Sandboxed execution
 - **Rich** - Terminal UI
 - **Click** - CLI framework
@@ -252,7 +240,7 @@ MIT License - See LICENSE file for details
 
 ## 🙏 Acknowledgments
 
-- **Puter.ai** - For providing FREE AI API access
+- **Puter.ai** - for model access without an API key
 - **E2B** - For sandboxed execution infrastructure
 - **Anthropic** - For Claude's excellent code generation
 - **OpenAI** - For GPT-4 architecture inspiration
